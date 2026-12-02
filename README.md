@@ -1,5 +1,7 @@
 # rule-validator
 
+[![CI](https://github.com/graffhyrum/rule-validator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/graffhyrum/rule-validator/actions/workflows/ci.yml?query=branch%3Amain)
+
 A CLI tool and library that scans TypeScript and JavaScript files for
 code-quality violations. It runs regex and AST-based rules, reports
 errors and warnings with file/line/column locations, and exits non-zero
