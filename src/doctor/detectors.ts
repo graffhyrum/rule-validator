@@ -11,6 +11,7 @@ import { RULES } from "../rules.ts";
 import type { Rule } from "../index.ts";
 import { createAnalyzer } from "../typescript/compiler.js";
 import type { DetectorContext, DetectorDescriptor, DoctorFinding } from "./types.ts";
+import { SMOKE_SOURCE } from "./__fixtures__/smoke-source.ts";
 
 export const DETECTORS: readonly DetectorDescriptor[] = [
 	{
@@ -194,7 +195,7 @@ function duplicateNameIssues(names: readonly string[], kind: string): string[] {
 		.map(([name]) => `${kind} registry: duplicate rule name "${name}"`);
 }
 
-export const SMOKE_SOURCE = "const x = y as unknown as string;\npage.waitForTimeout(100);\n";
+export { SMOKE_SOURCE };
 const SMOKE_EXPECTED = ["no-unknown-as-cast", "no-waitForTimeout"] as const;
 
 /** Exposed for tests so the failure path can inject a stub registry. */
