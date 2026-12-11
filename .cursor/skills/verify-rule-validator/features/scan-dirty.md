@@ -10,7 +10,7 @@ A user points the CLI at TypeScript that breaks rules and gets a non-zero exit w
 
 ## How to get to it (user POV)
 
-- From a project directory: `bun run validate "dirty.ts"` or `bun run src/cli.ts dirty.ts`.
+- From a project directory: `bun run validate "dirty.ts"` or `bun run src/cli/cli.ts dirty.ts`.
 - With JSON: add `--json`.
 
 ## Driving it with verify.ts

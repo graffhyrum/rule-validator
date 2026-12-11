@@ -10,7 +10,7 @@
 
 ## How to get to it (user POV)
 
-- Append `--json` to any scan: `bun run src/cli.ts <pattern> --json`.
+- Append `--json` to any scan: `bun run src/cli/cli.ts <pattern> --json`.
 
 ## Driving it with verify.ts
 

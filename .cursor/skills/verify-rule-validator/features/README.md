@@ -5,7 +5,7 @@ Maintained source for verifying user-facing CLI behavior. Read this index, then 
 ## Baseline preconditions
 
 - Run all drives from an isolated scratch created by `seed --run-id <RUN_ID>`.
-- Put Bun on `PATH`. Use the repo's `src/cli.ts` via the verify helper (do not require a global `rule-validator` install).
+- Put Bun on `PATH`. Use the repo's `src/cli/cli.ts` via the verify helper (do not require a global `rule-validator` install).
 - Run `verify.ts doctor` and require `"ok": true` with matching `cliVersion`.
 - Never treat the repo working tree as the scan target for proof.
 - Never use `src/rules/__fixtures__/**` or `*.test.ts` as the user-path proof: the CLI excludes them by default.
