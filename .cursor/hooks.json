@@ -3,18 +3,18 @@
 	"hooks": {
 		"sessionStart": [
 			{
-				"command": "bun .cursor/hooks/run.ts cm-session-start"
+				"command": "powershell -NoProfile -ExecutionPolicy Bypass -File .cursor/hooks/cm-session-start.ps1"
 			}
 		],
 		"beforeShellExecution": [
 			{
-				"command": "bun .cursor/hooks/run.ts dcg-guard",
+				"command": "powershell -NoProfile -ExecutionPolicy Bypass -File .cursor/hooks/dcg-guard.ps1",
 				"failClosed": true
 			}
 		],
 		"afterFileEdit": [
 			{
-				"command": "bun .cursor/hooks/run.ts ubs-after-edit"
+				"command": "powershell -NoProfile -ExecutionPolicy Bypass -File .cursor/hooks/ubs-after-edit.ps1"
 			}
 		],
 		"stop": [

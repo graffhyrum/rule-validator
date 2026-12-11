@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-**Project Name**: @graff/rule-validator
+**Project Name**: @graffhyrum/rule-validator
 **Type**: CLI Tool / Library
 **Core Functionality**: Scans TypeScript/JavaScript code for violations of development rules (e.g., no `any` types, no `waitForTimeout`, template literals only, etc.)
 **Target Users**: Developers who want to enforce code quality rules in their projects
@@ -212,7 +212,7 @@ rule-validator --config .rulevalidatorrc "lib/**/*.ts"
 ### Library Interface (保持兼容)
 
 ```typescript
-import { scanFiles, Violation } from "@graff/rule-validator";
+import { scanFiles, Violation } from "@graffhyrum/rule-validator";
 // Same API, improved detection
 ```
 
@@ -250,7 +250,7 @@ import { scanFiles, Violation } from "@graff/rule-validator";
 
 ## Related Projects
 
-- **stepdown-rule** (@stepdown/analyzer): Similar AST-based analysis for function ordering rules. Uses TypeScript compiler API - can use as reference implementation.
+- **stepdown-rule** (@graffhyrum/stepdown-rule): Similar AST-based analysis for function ordering rules. Uses TypeScript compiler API - can use as reference implementation.
 
 ---
 

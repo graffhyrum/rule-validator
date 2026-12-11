@@ -38,7 +38,6 @@ debug-cast.ts
 telemetry-id
 .sisyphus/
 .specstory/
-.doctor/
 
 # bv (beads viewer) local config and caches
 .bv/

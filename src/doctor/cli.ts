@@ -5,7 +5,22 @@ import { Command, CommanderError } from "commander";
 import { runDoctorDiagnose } from "./doctor.ts";
 import { runCapabilities, runDoctorUndo, runHealth, runLs, runRobotDocs } from "./commands.ts";
 import { DoctorExit } from "./types.ts";
-
+/** argv is the tail AFTER the literal `doctor` token (e.g. ["--json"], ["ls"]). */
+export async function runDoctorCli(argv: string[]): Promise<void> {
+	const program = buildDoctorProgram();
+	program.exitOverride();
+	for (const sub of program.commands) sub.exitOverride();
+	try {
+		await program.parseAsync(argv, { from: "user" });
+		// parseAsync returns only if no action ran (e.g. bare `doctor help`) — default exit 0.
+		process.exit(DoctorExit.healthy);
+	} catch (error) {
+		if (error instanceof CommanderError) {
+			process.exit(error.exitCode === 0 ? DoctorExit.healthy : DoctorExit.usage);
+		}
+		throw error;
+	}
+}
 export function buildDoctorProgram(): Command {
 	const doctor = new Command("doctor");
 	doctor.description(
@@ -60,21 +75,4 @@ export function buildDoctorProgram(): Command {
 			process.exit(await runDoctorUndo(runId));
 		});
 	return doctor;
-}
-
-/** argv is the tail AFTER the literal `doctor` token (e.g. ["--json"], ["ls"]). */
-export async function runDoctorCli(argv: string[]): Promise<void> {
-	const program = buildDoctorProgram();
-	program.exitOverride();
-	for (const sub of program.commands) sub.exitOverride();
-	try {
-		await program.parseAsync(argv, { from: "user" });
-		// parseAsync returns only if no action ran (e.g. bare `doctor help`) — default exit 0.
-		process.exit(DoctorExit.healthy);
-	} catch (error) {
-		if (error instanceof CommanderError) {
-			process.exit(error.exitCode === 0 ? DoctorExit.healthy : DoctorExit.usage);
-		}
-		throw error;
-	}
 }

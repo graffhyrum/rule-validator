@@ -1,4 +1,23 @@
-# @graff/rule-validator
+# @graffhyrum/rule-validator
+
+## 1.4.0
+
+### Minor Changes
+
+- 11de6db: Implement the file-scoped quality gate contract for rule-validator, including path selection, baseline shrink-only updates, and shared JSON reports.
+
+## 1.3.0
+
+### Minor Changes
+
+- ed2611e: Add `rule-validator doctor`: read-only self-diagnosis of the config, the rule registry, and the rule engine. `--fix` applies reversible repairs and records each run under `.doctor/`.
+
+## 1.2.1
+
+### Patch Changes
+
+- 2137b4c: Packaging for release tarballs: `files` now ships the `src` bin targets and excludes test files, compiled release binaries, and local tool data; rule-validator declares its direct `minimatch` dependency.
+- 9f88f5c: fix(deps): upgrade glob to ^14.0.4 to resolve GHSA-3g3m-2fjr-6pw4 and GHSA-g3hv-75wg-m249.
 
 ## 1.2.0
 
