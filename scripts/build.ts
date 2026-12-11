@@ -1,5 +1,5 @@
 const result = await Bun.build({
-	entrypoints: ["src/index.ts", "src/cli.ts"],
+	entrypoints: ["src/scan/text/index.ts", "src/cli/cli.ts"],
 	outdir: "./dist",
 	format: "esm",
 	target: "node",

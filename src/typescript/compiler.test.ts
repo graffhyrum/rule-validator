@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import ts from "typescript";
-import { assertDefined } from "../assertions";
-import { toPosixPath } from "../paths.ts";
-import { type AnalyzerDeps, createAnalyzer, is } from "./compiler";
+import { assertDefined } from "../support/config/assertions";
+import { toPosixPath } from "../support/paths/paths.ts";
+import { type AnalyzerDeps, createAnalyzer, is , readAnalyzerContext} from "./compiler";
 
 describe("createAnalyzer", () => {
 	it("builds sourceFiles from injected listFiles and readFile", async () => {
@@ -18,8 +18,8 @@ describe("createAnalyzer", () => {
 
 		const analyzer = await createAnalyzer({ pattern: "unused" }, deps);
 
-		expect(analyzer.sourceFiles.size).toBe(1);
-		const sf = analyzer.sourceFiles.get(abs);
+		expect(readAnalyzerContext(analyzer)[0].size).toBe(1);
+		const sf = readAnalyzerContext(analyzer)[0].get(abs);
 		assertDefined(sf);
 		expect(sf.text).toBe("const x = 1;");
 		expect(sf.fileName).toBe(abs);
@@ -34,7 +34,7 @@ describe("createAnalyzer", () => {
 		};
 
 		const analyzer = await createAnalyzer({ pattern: "unused" }, deps);
-		expect(analyzer.sourceFiles.size).toBe(0);
+		expect(readAnalyzerContext(analyzer)[0].size).toBe(0);
 	});
 
 	it("parses known-bad fixture with default deps", async () => {
@@ -42,8 +42,8 @@ describe("createAnalyzer", () => {
 			pattern: "src/rules/__fixtures__/known-bad.ts",
 			excludePatterns: [],
 		});
-		expect(analyzer.sourceFiles.size).toBe(1);
-		const [filePath, sf] = [...analyzer.sourceFiles.entries()][0]!;
+		expect(readAnalyzerContext(analyzer)[0].size).toBe(1);
+		const [filePath, sf] = [...readAnalyzerContext(analyzer)[0].entries()][0]!;
 		expect(filePath).toContain("known-bad.ts");
 		expect(sf.text.length).toBeGreaterThan(0);
 	});

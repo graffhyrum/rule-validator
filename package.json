@@ -20,7 +20,7 @@
 		"url": "git+https://github.com/graffhyrum/rule-validator.git"
 	},
 	"bin": {
-		"rule-validator": "./src/cli.ts"
+		"rule-validator": "./src/cli/cli.ts"
 	},
 	"files": [
 		"src",
@@ -45,24 +45,24 @@
 		"build": "bun scripts/build.ts && bun run build:declaration",
 		"build:declaration": "tsc --emitDeclarationOnly --project tsconfig.types.json",
 		"postbuild": "bun run remove-buildinfo",
-		"validate": "bun run src/cli.ts",
+		"validate": "bun run src/cli/cli.ts",
 		"remove-buildinfo": "bun -e \"try{await Bun.file('tsconfig.types.tsbuildinfo').unlink()}catch{}\"",
-		"dev": "bun run src/cli.ts",
+		"dev": "bun run src/cli/cli.ts",
 		"test": "bun test",
-		"test:coverage": "bun scripts/vet/coverage-threshold.ts",
+		"test:coverage": "bun scripts/vet/check/coverage-threshold.ts",
 		"typecheck": "bun check",
 		"fmt": "bun fmt --no-script",
 		"fmt:check": "bun fmt --no-script --check",
 		"lint": "bun lint --type-aware --no-script",
 		"lint:fix": "bun lint --fix --type-aware --no-script",
-		"rule-validator": "bun src/cli.ts",
+		"rule-validator": "bun src/cli/cli.ts",
 		"stepdown": "stepdown-rule \"src/**/*.ts\" \"scripts/**/*.ts\"",
-		"crap4ts": "bun scripts/vet/crap4ts.ts",
+		"crap4ts": "bun scripts/vet/check/crap4ts.ts",
 		"deslop-please-ts": "deslop-please-ts",
 		"mutate4ts": "mutate4ts",
 		"fastvet": "bun scripts/vet.ts",
 		"vet": "bun scripts/vet.ts",
-		"prepare": "bun -e \"if (await Bun.file('scripts/install-hooks.ts').exists()) process.exit(await Bun.spawn(['bun','scripts/install-hooks.ts'],{stdout:'inherit',stderr:'inherit'}).exited)\"",
+		"prepare": "bun scripts/setup-hooks.ts",
 		"version-packages": "changeset version",
 		"release": "changeset publish"
 	},
@@ -83,7 +83,9 @@
 		"@graffhyrum/stepdown-rule": "^0.6.0",
 		"@types/bun": "^1.4.5",
 		"@types/node": "^26.6.5",
-		"@typescript/native": "npm:typescript@^7.0.2"
+		"@typescript/native": "npm:typescript@^7.0.2",
+		"oxlint": "1.97.0",
+		"oxlint-tsgolint": "^7.0.2009"
 	},
 	"engines": {
 		"bun": "^1.4.5"

@@ -1,10 +1,12 @@
-import { runCommandStep } from "./vet/capture.ts";
-import { checkCoverageThreshold, runCoverageTests, runCrap4ts } from "./vet/coverage-gate.ts";
-import { EXIT_CODES, signalExitCode } from "./vet/exit-status.ts";
-import type { GateStep } from "./vet/gate-plan.ts";
-import { runGate } from "./vet/gate-runner.ts";
-import { createReporter } from "./vet/reporter.ts";
-import type { StepOutcome } from "./vet/step-result.ts";
+import { runCommandStep } from "./vet/report/capture.ts";
+import { checkCoverageThreshold, runCoverageTests, runCrap4ts } from "./vet/check/coverage-gate.ts";
+import { EXIT_CODES, signalExitCode } from "./vet/check/exit-status.ts";
+import type { GateStep } from "./vet/plan/gate-plan.ts";
+import { runGate } from "./vet/plan/gate-runner.ts";
+import { createReporter, readReporter } from "./vet/report/reporter.ts";
+import type { StepOutcome } from "./vet/step/step-result.ts";
+import { readGateOutcomeU0 } from "./vet/plan/gate-plan-view.ts";
+import { readStepOutcomeU0 } from "./vet/step/step-result-view.ts";
 
 export type ConcurrentVetStepId =
 	| "fmt"
@@ -75,7 +77,7 @@ export const VET_STEPS = [
 		id: "rule-validator",
 		label: "rule-validator",
 		after: ["stepdown"],
-		run: (signal) => runCommandStep(["bun", "src/cli.ts"], { signal }),
+		run: (signal) => runCommandStep(["bun", "src/cli/cli.ts"], { signal }),
 	},
 	{
 		kind: "concurrent",
@@ -112,7 +114,11 @@ async function runMutate4ts(signal: AbortSignal): Promise<StepOutcome> {
 // node_modules (the discovery exclude does not match a top-level node_modules
 // path), and `--seed` cannot take a file list. These sources are fully killed
 // by `bun test --bail`.
-const MUTATION_TARGETS = ["src/assertions.ts", "src/exclude-patterns.ts", "src/paths.ts"] as const;
+const MUTATION_TARGETS = [
+	"src/support/config/assertions.ts",
+	"src/support/paths/exclude-patterns.ts",
+	"src/support/paths/paths.ts",
+] as const;
 
 function listProductSources(): readonly string[] {
 	return MUTATION_TARGETS;
@@ -120,7 +126,7 @@ function listProductSources(): readonly string[] {
 
 async function runTestsWithCoverage(signal: AbortSignal): Promise<StepOutcome> {
 	const tests = await runCoverageTests(signal);
-	if (tests.kind !== "passed") return tests;
+	if (readStepOutcomeU0(tests)[0] !== "passed") return tests;
 	return checkCoverageThreshold(signal);
 }
 
@@ -152,12 +158,12 @@ async function main(): Promise<void> {
 			try {
 				const outcome = await runGate(VET_STEPS, {
 					signal: controller.signal,
-					onEvent: reporter.onEvent,
+					onEvent: readReporter(reporter)[0],
 				});
-				process.exitCode = signalGuard.terminationCode() ?? outcome.exitCode;
+				process.exitCode = signalGuard.terminationCode() ?? readGateOutcomeU0(outcome)[1];
 			} finally {
 				signalGuard.detach();
-				reporter.dispose();
+				readReporter(reporter)[1]();
 			}
 			return;
 		}

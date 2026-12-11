@@ -115,10 +115,10 @@ Read all imported type files before designing loop structures involving context 
 4. `bun lint --type-aware --no-script`
 5. `AGENT=1 bun test --coverage` plus the coverage threshold
 6. `stepdown-rule` (check mode, not fix)
-7. `bun src/cli.ts` (this package, against itself)
+7. `bun src/cli/cli.ts` (this package, against itself)
 8. `crap4ts`
 9. `deslop-please-ts`
-10. `mutate4ts` (exclusive; runs only after the earlier steps pass) on `src/assertions.ts`, `src/exclude-patterns.ts`, and `src/paths.ts`
+10. `mutate4ts` (exclusive; runs only after the earlier steps pass) on `src/support/config/assertions.ts`, `src/support/paths/exclude-patterns.ts`, and `src/support/paths/paths.ts`
 
 `bun run vet --quiet` and `bun run vet --help` are the supported flags. Run the gate before closing any bead or declaring done. `bun test` alone does not catch type, lint, or coverage failures.
 
@@ -198,9 +198,9 @@ All tools support `--help`.
 
 ### Git hooks
 
-`bun install` runs `scripts/install-hooks.ts`, which points `core.hooksPath` at `githooks/` when the checkout is a work tree. The hook files are Bun entry points:
+`bun install` runs `scripts/setup-hooks.ts`, which points `core.hooksPath` at `.githooks/` when `.git` is present and exits 0 when it is not. The hook files are Bun entry points:
 
-- `githooks/pre-commit` runs `scripts/pre-commit.ts`. That script asks `@graffhyrum/file-selector` for the staged paths (`--staged --format json`) and, when the selection is non-empty, checks format, lint, `rule-validator --files-from`, and `stepdown-rule analyze --files-from` on those paths. An empty selection exits 0. An empty `--files-from` is never passed, because that would scan the whole tree.
-- `githooks/pre-push` runs `bun run vet`.
+- `.githooks/pre-commit` runs `scripts/pre-commit.ts`. A partially staged path (`git status --porcelain=v1` with both columns dirty) fails before any check. Otherwise the script asks `@graffhyrum/file-selector` for the staged paths (`--staged --format json`) and, when the selection is non-empty, checks `bun fmt --check`, `oxlint --type-aware`, `rule-validator --files-from`, and `stepdown-rule analyze --files-from` on those paths. An empty selection exits 0. An empty `--files-from` is never passed, because that would scan the whole tree. Every run appends `{ timestamp, hook, durationMs, fileCount, exitCode, failedStep }` to gitignored `.vet-metrics.jsonl`.
+- `.githooks/pre-push` and `.githooks/pre-merge-commit` run `bun run vet` on every branch and append `{ timestamp, hook, durationMs, exitCode }` to `.vet-metrics.jsonl`.
 
-`.cursor/hooks.json` runs `bun run vet` on the agent stop hook.
+`.cursor/hooks.json` runs `bun run vet --quiet` on the agent stop hook. There is no pull-request CI workflow. `publish.yml` publishes on `v*` tags.
