@@ -101,6 +101,35 @@ describe("unknown rule names", () => {
 	});
 });
 
+describe("exclude globs", () => {
+	const detector = DETECTORS.find((d) => d.id === "fm-configs-config-exclude-glob-no-match");
+
+	it("reports only globs that match nothing", async () => {
+		write(path.join(dir, "keep.ts"), "export const n = 1;\n");
+		const ctx = baseCtx({
+			configState: {
+				kind: "ok",
+				config: { exclude: ["missing-*.ts", "keep.ts", "skip-$var"] },
+				configPath: path.join(dir, "rule-validator.config.json"),
+			},
+		});
+		const findings = await detector?.detect(ctx);
+		expect(findings?.[0]?.evidence.patterns_with_zero_matches).toBe("missing-*.ts");
+	});
+
+	it("stays silent when every probe matches", async () => {
+		write(path.join(dir, "keep.ts"), "export const n = 1;\n");
+		const ctx = baseCtx({
+			configState: {
+				kind: "ok",
+				config: { exclude: ["keep.ts"] },
+				configPath: path.join(dir, "rule-validator.config.json"),
+			},
+		});
+		expect(await detector?.detect(ctx)).toEqual([]);
+	});
+});
+
 describe("end-to-end diagnose", () => {
 	it("finds the missing .doctor/ ignore line in a fresh repo (exit 1)", async () => {
 		gitInit(dir);

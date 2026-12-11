@@ -27,34 +27,51 @@ export type EvaluateResult = {
 
 export async function evaluateAgainstBaseline(opts: EvaluateOptions): Promise<EvaluateResult> {
 	const rows = buildReportRows(opts.reportKeys, opts.errorCountByFile, opts.effectiveBaseline);
-	const failed = rows.some((r) => r.status === "fail");
-	const exitCode = failed ? 1 : 0;
-	const report = buildQualityReport(rows, exitCode);
-	if (opts.seed) {
-		return { exitCode: 0, report, seedBaseline: buildSeedBaseline(opts.errorCountByFile) };
-	}
+	const failed = rows.some((row) => row.status === "fail");
+	const report = buildQualityReport(rows, failed ? 1 : 0);
+	if (opts.seed) return seedResult(opts, report);
 	if (opts.updateBaseline && opts.effectiveBaseline) {
-		if (failed) {
-			return { exitCode: 1, report };
-		}
-		let next = { ...opts.effectiveBaseline, files: { ...opts.effectiveBaseline.files } };
-		for (const row of rows) {
-			const previous = next.files[row.path];
-			if (row.violations > 0) {
-				if (previous === undefined || row.violations < previous) {
-					next.files[row.path] = row.violations;
-				}
-			} else if (previous !== undefined) {
-				delete next.files[row.path];
-			}
-		}
-		if (opts.fullScan) {
-			const existing = new Set(opts.reportKeys);
-			next = pruneMissingKeys(next, existing);
-		}
-		await writeBaselineIfChanged(opts.baselinePath, next);
+		return writeShrunkBaseline(opts, rows, { report, failed });
 	}
-	return { exitCode, report };
+	return { exitCode: failed ? 1 : 0, report };
+}
+function seedResult(opts: EvaluateOptions, report: QualityReport): EvaluateResult {
+	return { exitCode: 0, report, seedBaseline: buildSeedBaseline(opts.errorCountByFile) };
+}
+async function writeShrunkBaseline(
+	opts: EvaluateOptions,
+	rows: readonly QualityReportFile[],
+	outcome: { readonly report: QualityReport; readonly failed: boolean },
+): Promise<EvaluateResult> {
+	if (outcome.failed || !opts.effectiveBaseline) return { exitCode: 1, report: outcome.report };
+	const next = shrinkCounts(opts.effectiveBaseline, opts, rows);
+	await writeBaselineIfChanged(opts.baselinePath, next);
+	return { exitCode: 0, report: outcome.report };
+}
+function shrinkCounts(
+	baseline: BaselineDocument,
+	opts: EvaluateOptions,
+	rows: readonly QualityReportFile[],
+): BaselineDocument {
+	const files = { ...baseline.files };
+	for (const row of rows) rememberCount(files, row);
+	const next = { ...baseline, files };
+	if (!opts.fullScan) return next;
+	return pruneMissingKeys(next, new Set(opts.reportKeys));
+}
+function rememberCount(files: Record<string, number>, row: QualityReportFile): void {
+	if (row.violations > 0) {
+		storePositiveCount(files, row);
+		return;
+	}
+	clearZeroCount(files, row.path);
+}
+function storePositiveCount(files: Record<string, number>, row: QualityReportFile): void {
+	const previous = files[row.path];
+	if (previous === undefined || row.violations < previous) files[row.path] = row.violations;
+}
+function clearZeroCount(files: Record<string, number>, path: string): void {
+	if (files[path] !== undefined) delete files[path];
 }
 
 function buildReportRows(

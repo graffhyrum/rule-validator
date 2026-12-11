@@ -104,13 +104,7 @@ async function detectGitignoreMissingDoctor(ctx: DetectorContext): Promise<Docto
 }
 async function detectExcludeGlobNoMatch(ctx: DetectorContext): Promise<DoctorFinding[]> {
 	if (ctx.configState.kind !== "ok") return [];
-	const patterns = ctx.configState.config.exclude ?? [];
-	const probes = patterns.filter((p) => !/[$]/.test(p));
-	const misses: string[] = [];
-	for (const pattern of probes) {
-		const matches = await glob(pattern, { cwd: ctx.cwd, nodir: true }).catch(() => [] as string[]);
-		if (matches.length === 0) misses.push(pattern);
-	}
+	const misses = await unmatchedExcludes(ctx.configState.config.exclude ?? [], ctx.cwd);
 	if (misses.length === 0) return [];
 	return [
 		finding(
@@ -127,6 +121,18 @@ async function detectExcludeGlobNoMatch(ctx: DetectorContext): Promise<DoctorFin
 			},
 		),
 	];
+}
+async function unmatchedExcludes(patterns: readonly string[], cwd: string): Promise<string[]> {
+	const misses: string[] = [];
+	for (const pattern of patterns) {
+		if (/[$]/.test(pattern)) continue;
+		if (await globMatchesNothing(pattern, cwd)) misses.push(pattern);
+	}
+	return misses;
+}
+async function globMatchesNothing(pattern: string, cwd: string): Promise<boolean> {
+	const matches = await glob(pattern, { cwd, nodir: true }).catch(() => [] as string[]);
+	return matches.length === 0;
 }
 async function detectUnknownRuleNames(ctx: DetectorContext): Promise<DoctorFinding[]> {
 	if (ctx.configState.kind !== "ok") return [];
@@ -237,40 +243,52 @@ async function detectParseDiagnostics(): Promise<DoctorFinding[]> {
 }
 async function detectAstSmokeFails(): Promise<DoctorFinding[]> {
 	try {
-		const { fired, total } = await runEngineSmoke();
-		if (total > 0 && SMOKE_EXPECTED.some((name) => fired.includes(name))) return [];
-		return [
-			finding(
-				"fm-rules-engine-ast-smoke-fails",
-				"error",
-				total === 0
-					? "AST engine fired zero violations on known-bad input — the linter may be silently dead"
-					: "AST engine ran but the expected smoke rules did not fire",
-				{
-					ts_version: ts.version,
-					smoke_violations: String(total),
-					fired: fired.join(",") || "(none)",
-				},
-				{
-					autoFixable: false,
-					hint: "Reinstall the toolchain: bun install --frozen-lockfile. If it persists, report with the output of `bun --version` and `ts.version`.",
-				},
-			),
-		];
+		return smokeFindings(await runEngineSmoke());
 	} catch (error) {
-		return [
-			finding(
-				"fm-rules-engine-ast-smoke-fails",
-				"error",
-				"AST engine threw during an in-memory smoke test",
-				{
-					ts_version: ts.version,
-					error: error instanceof Error ? error.message : String(error),
-				},
-				{ autoFixable: false, hint: "Reinstall dependencies: bun install --frozen-lockfile." },
-			),
-		];
+		return [smokeThrew(error)];
 	}
+}
+function smokeFindings(result: {
+	readonly fired: readonly string[];
+	readonly total: number;
+}): DoctorFinding[] {
+	if (result.total > 0 && SMOKE_EXPECTED.some((name) => result.fired.includes(name))) return [];
+	return [smokeMissed(result)];
+}
+function smokeMissed(result: {
+	readonly fired: readonly string[];
+	readonly total: number;
+}): DoctorFinding {
+	const message =
+		result.total === 0
+			? "AST engine fired zero violations on known-bad input — the linter may be silently dead"
+			: "AST engine ran but the expected smoke rules did not fire";
+	return finding(
+		"fm-rules-engine-ast-smoke-fails",
+		"error",
+		message,
+		{
+			ts_version: ts.version,
+			smoke_violations: String(result.total),
+			fired: result.fired.join(",") || "(none)",
+		},
+		{
+			autoFixable: false,
+			hint: "Reinstall the toolchain: bun install --frozen-lockfile. If it persists, report with the output of `bun --version` and `ts.version`.",
+		},
+	);
+}
+function smokeThrew(error: unknown): DoctorFinding {
+	return finding(
+		"fm-rules-engine-ast-smoke-fails",
+		"error",
+		"AST engine threw during an in-memory smoke test",
+		{
+			ts_version: ts.version,
+			error: error instanceof Error ? error.message : String(error),
+		},
+		{ autoFixable: false, hint: "Reinstall dependencies: bun install --frozen-lockfile." },
+	);
 }
 async function detectRegistryIntegrity(): Promise<DoctorFinding[]> {
 	const issues = [...regexRegistryIssues(RULES), ...astRegistryIssues(AST_RULES)];

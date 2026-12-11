@@ -1,8 +1,24 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { deduplicateAndPrint, main } from "./cli.ts";
 import { asRelativePosix } from "./paths.ts";
 
+const repoRoot = process.cwd();
+let scratch = "";
+
 describe("cli coverage", () => {
+	beforeEach(async () => {
+		scratch = await mkdtemp(join(tmpdir(), "rv-cli-coverage-"));
+		process.chdir(scratch);
+	});
+
+	afterEach(async () => {
+		process.chdir(repoRoot);
+		if (scratch !== "") await rm(scratch, { recursive: true, force: true });
+		scratch = "";
+	});
 	it("deduplicateAndPrint counts json violations when display is empty", () => {
 		const merged = deduplicateAndPrint(
 			{

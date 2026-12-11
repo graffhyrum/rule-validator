@@ -1,4 +1,7 @@
-import { afterAll, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const runPerFileScanMock = mock();
 const exitWithResultMock = mock();
@@ -28,7 +31,10 @@ const { main } = await import("./cli.ts");
 
 afterAll(() => mock.restore());
 
-beforeEach(() => {
+const repoRoot = process.cwd();
+let scratch = "";
+
+beforeEach(async () => {
 	runPerFileScanMock.mockClear();
 	exitWithResultMock.mockClear();
 	printViolationsMock.mockClear();
@@ -38,6 +44,14 @@ beforeEach(() => {
 		warningCount: 0,
 		combined: { errorCount: 0, warningCount: 0, fileCount: 0, violations: [] },
 	});
+	scratch = await mkdtemp(join(tmpdir(), "rv-cli-"));
+	process.chdir(scratch);
+});
+
+afterEach(async () => {
+	process.chdir(repoRoot);
+	if (scratch !== "") await rm(scratch, { recursive: true, force: true });
+	scratch = "";
 });
 
 function mockScan(combined: {

@@ -1,0 +1,8 @@
+#!/usr/bin/env bun
+const result = Bun.spawnSync(["bun", "run", "vet"], {
+	stdout: "inherit",
+	stderr: "inherit",
+	stdin: "inherit",
+});
+
+process.exit(result.exitCode ?? 1);

@@ -107,10 +107,20 @@ Read all imported type files before designing loop structures involving context 
 
 ### Code quality gate
 
-Run `bun fastvet` (build + typecheck + lint + test) before closing any bead or declaring done.
-`bun test` alone does not catch TypeScript errors or lint violations.
-Run `/simplify` before committing. The `PostToolUse` UBS hook catches security issues;
-`/simplify` catches redundancy and quality issues that static analysis misses.
+`bun run vet` and `bun fastvet` run the same 10-step gate, in order:
+
+1. `bun fmt --no-script --check`
+2. `bun audit`
+3. `bun check`
+4. `bun lint --type-aware --no-script`
+5. `AGENT=1 bun test --coverage` plus the coverage threshold
+6. `stepdown-rule` (check mode, not fix)
+7. `bun src/cli.ts` (this package, against itself)
+8. `crap4ts`
+9. `deslop-please-ts`
+10. `mutate4ts` (exclusive; runs only after the earlier steps pass) on `src/assertions.ts`, `src/exclude-patterns.ts`, and `src/paths.ts`
+
+`bun run vet --quiet` and `bun run vet --help` are the supported flags. Run the gate before closing any bead or declaring done. `bun test` alone does not catch type, lint, or coverage failures.
 
 ## Bun Test Isolation Rules
 
@@ -186,14 +196,11 @@ Never place spy assertions in `finally` blocks that also call `mock.restore()`.
 
 All tools support `--help`.
 
-### Cursor Hooks
+### Git hooks
 
-Project hooks live in `.cursor/hooks.json` (scripts under `.cursor/hooks/`):
+`bun install` runs `scripts/install-hooks.ts`, which points `core.hooksPath` at `githooks/` when the checkout is a work tree. The hook files are Bun entry points:
 
-- **cm** — `sessionStart` → `cm-session-start.ps1` injects `cm context` as `additional_context`
-- **dcg** — `beforeShellExecution` → `dcg-guard.ps1` denies destructive shell commands (`failClosed: true`)
-- **ubs** — `afterFileEdit` → `ubs-after-edit.ps1` runs `ubs --diff --format=json` (never blocks; critical/high on stderr)
+- `githooks/pre-commit` runs `scripts/pre-commit.ts`. That script asks `@graffhyrum/file-selector` for the staged paths (`--staged --format json`) and, when the selection is non-empty, checks format, lint, `rule-validator --files-from`, and `stepdown-rule analyze --files-from` on those paths. An empty selection exits 0. An empty `--files-from` is never passed, because that would scan the whole tree.
+- `githooks/pre-push` runs `bun run vet`.
 
-POSIX `.sh` twins also live under `.cursor/hooks/` for non-Windows harnesses. This repo’s `hooks.json` uses PowerShell entrypoints.
-
-Trusted workspace required for project hooks. Verify in Cursor **Settings → Hooks**. Critical/high ubs findings must be fixed before continuing.
+`.cursor/hooks.json` runs `bun run vet` on the agent stop hook.

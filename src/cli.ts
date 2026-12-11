@@ -70,38 +70,77 @@ export function deduplicateAndPrint(
 }
 export async function main(argv?: string[]): Promise<void> {
 	const effectiveArgv = argv ?? process.argv;
-	if (effectiveArgv[2] === "doctor") {
-		if (argvUsesContractFlags(effectiveArgv)) {
-			console.error("rule-validator: file-scoped flags are not supported with doctor");
-			process.exit(2);
-		}
-		await runDoctorCli(effectiveArgv.slice(3));
-		return;
-	}
+	if (await runDoctorCommand(effectiveArgv)) return;
 	const program = buildProgram();
 	program.parse(effectiveArgv);
 	const opts = program.opts<CliOptions>();
+	const reportJson = resolveReportMode(opts);
+	const paths = await collectScanPaths(opts, program, reportJson);
+	const renamePairs = await readRenameInputs(opts, reportJson);
+	const config = await loadProjectConfig();
+	const selection = await selectFiles(paths.targeting, paths.literalPaths, reportJson);
+	try {
+		await runScan({
+			opts,
+			reportJson,
+			baselinePath: opts.baseline ?? DEFAULT_BASELINE_PATH,
+			renamePairs,
+			selection,
+			config,
+		});
+	} catch (error) {
+		if (!opts.json && !reportJson) printRunFooter({ kind: "crashed" });
+		handleFatal(error, reportJson);
+	}
+}
+async function runDoctorCommand(argv: string[]): Promise<boolean> {
+	if (argv[2] !== "doctor") return false;
+	if (argvUsesContractFlags(argv)) {
+		console.error("rule-validator: file-scoped flags are not supported with doctor");
+		process.exit(2);
+	}
+	await runDoctorCli(argv.slice(3));
+	return true;
+}
+function resolveReportMode(opts: CliOptions): boolean {
 	if (opts.report !== undefined && opts.report !== "json") {
 		failUsage("unsupported --report format (choices: json)");
 	}
 	const reportJson = opts.report === "json";
-	const legacyJson = Boolean(opts.json);
-	if (reportJson && legacyJson) {
-		failUsage("cannot combine --report json with --json");
-	}
-	if (opts.seed && (opts.files.length > 0 || opts.filesFrom || program.args.length > 0)) {
-		failUsage("--seed requires a full scan with no file targeting");
-	}
-	if (opts.updateBaseline && opts.seed) {
-		failUsage("cannot combine --seed with --update-baseline");
-	}
-	if (opts.filesFrom && opts.renamesFrom && opts.filesFrom === "-" && opts.renamesFrom === "-") {
+	if (reportJson && opts.json) failUsage("cannot combine --report json with --json");
+	return reportJson;
+}
+async function collectScanPaths(
+	opts: CliOptions,
+	program: Command,
+	reportJson: boolean,
+): Promise<{ literalPaths: string[]; targeting: TargetingInputs }> {
+	rejectIncompatibleSelection(opts, program);
+	const literalPaths = normalizedFileFlags(opts, reportJson);
+	const fromFile = await readFilesFrom(opts, reportJson);
+	const legacyPatternPresent = program.args.length > 0;
+	return {
+		literalPaths: literalPaths.concat(fromFile.paths),
+		targeting: {
+			filesFlags: opts.files,
+			filesFromPresent: Boolean(opts.filesFrom),
+			filesFromEmpty: fromFile.empty,
+			legacyPatternPresent,
+			legacyPattern: legacyPatternPresent ? program.args[0] : undefined,
+		},
+	};
+}
+function rejectIncompatibleSelection(opts: CliOptions, program: Command): void {
+	const targeted = opts.files.length > 0 || Boolean(opts.filesFrom) || program.args.length > 0;
+	if (opts.seed && targeted) failUsage("--seed requires a full scan with no file targeting");
+	if (opts.updateBaseline && opts.seed) failUsage("cannot combine --seed with --update-baseline");
+	const bothStdin = opts.filesFrom === "-" && opts.renamesFrom === "-";
+	if (opts.filesFrom && opts.renamesFrom && bothStdin) {
 		failUsage("cannot read --files-from and --renames-from from stdin at the same time");
 	}
-	const legacyPatternPresent = program.args.length > 0;
-	const legacyPattern = legacyPatternPresent ? program.args[0] : undefined;
-	const baselinePath = opts.baseline ?? DEFAULT_BASELINE_PATH;
-	let literalPaths: string[] = [];
+}
+function normalizedFileFlags(opts: CliOptions, reportJson: boolean): string[] {
+	const literalPaths: string[] = [];
 	for (const file of opts.files) {
 		try {
 			literalPaths.push(normalizeBaselineKey(file));
@@ -109,127 +148,174 @@ export async function main(argv?: string[]): Promise<void> {
 			handleFatal(error, reportJson);
 		}
 	}
-	let filesFromEmpty = false;
+	return literalPaths;
+}
+async function readFilesFrom(
+	opts: CliOptions,
+	reportJson: boolean,
+): Promise<{ paths: string[]; empty: boolean }> {
+	if (!opts.filesFrom) return { paths: [], empty: false };
 	try {
-		if (opts.filesFrom) {
-			const fromFile = await readPathLines(opts.filesFrom, "--files-from");
-			filesFromEmpty = fromFile.length === 0;
-			literalPaths = literalPaths.concat(fromFile);
-		}
+		const paths = await readPathLines(opts.filesFrom, "--files-from");
+		return { paths, empty: paths.length === 0 };
 	} catch (error) {
 		handleFatal(error, reportJson);
 	}
-	const targeting: TargetingInputs = {
-		filesFlags: opts.files,
-		filesFromPresent: Boolean(opts.filesFrom),
-		filesFromEmpty,
-		legacyPatternPresent,
-		legacyPattern,
-	};
-	let renamePairs: Awaited<ReturnType<typeof readRenamePairs>> = [];
+}
+async function readRenameInputs(
+	opts: CliOptions,
+	reportJson: boolean,
+): Promise<Awaited<ReturnType<typeof readRenamePairs>>> {
+	if (!opts.renamesFrom) return [];
 	try {
-		if (opts.renamesFrom) {
-			renamePairs = await readRenamePairs(opts.renamesFrom, "--renames-from");
-		}
+		return await readRenamePairs(opts.renamesFrom, "--renames-from");
 	} catch (error) {
 		handleFatal(error, reportJson);
 	}
-	const config = await loadProjectConfig();
-	let selection: Awaited<ReturnType<typeof buildFileSelection>>;
+}
+async function selectFiles(
+	targeting: TargetingInputs,
+	literalPaths: string[],
+	reportJson: boolean,
+): Promise<Awaited<ReturnType<typeof buildFileSelection>>> {
 	try {
-		selection = await buildFileSelection(targeting, literalPaths);
+		return await buildFileSelection(targeting, literalPaths);
 	} catch (error) {
 		handleFatal(error, reportJson);
 	}
+}
+type ScanRequest = {
+	readonly opts: CliOptions;
+	readonly reportJson: boolean;
+	readonly baselinePath: string;
+	readonly renamePairs: Awaited<ReturnType<typeof readRenamePairs>>;
+	readonly selection: Awaited<ReturnType<typeof buildFileSelection>>;
+	readonly config: Awaited<ReturnType<typeof loadProjectConfig>>;
+};
+async function runScan(request: ScanRequest): Promise<void> {
+	const loaded = await loadBaseline(request);
+	const perFile = await runPerFileScan(request.selection, request.config, {
+		json: request.reportJson || Boolean(request.opts.json),
+	});
+	if (request.opts.seed) {
+		await writeSeed(request, perFile);
+		return;
+	}
+	await printScanResult(request, loaded, perFile);
+}
+async function loadBaseline(request: ScanRequest): Promise<{
+	baselineOnDisk: Awaited<ReturnType<typeof readBaselineFile>>;
+	effectiveBaseline: Awaited<ReturnType<typeof readBaselineFile>>;
+}> {
+	if (request.opts.seed) await assertBaselineAbsent(request.baselinePath);
+	let baselineOnDisk: Awaited<ReturnType<typeof readBaselineFile>> = null;
 	try {
-		if (opts.seed) {
-			await assertBaselineAbsent(baselinePath);
-		}
-		let baselineOnDisk: Awaited<ReturnType<typeof readBaselineFile>> = null;
+		baselineOnDisk = await readBaselineFile(request.baselinePath);
+	} catch (error) {
+		handleFatal(error, request.reportJson);
+	}
+	if (request.opts.updateBaseline) {
 		try {
-			baselineOnDisk = await readBaselineFile(baselinePath);
+			assertBaselinePresent(baselineOnDisk);
 		} catch (error) {
-			handleFatal(error, reportJson);
+			handleFatal(error, request.reportJson);
 		}
-		if (opts.updateBaseline) {
-			try {
-				assertBaselinePresent(baselineOnDisk);
-			} catch (error) {
-				handleFatal(error, reportJson);
-			}
-		}
-		let effectiveBaseline = baselineOnDisk;
-		if (baselineOnDisk && renamePairs.length > 0) {
-			try {
-				effectiveBaseline = await applyRenamesInMemory(baselineOnDisk, renamePairs);
-			} catch (error) {
-				handleFatal(error, reportJson);
-			}
-		}
-		const perFile = await runPerFileScan(selection, config, {
-			json: reportJson || legacyJson,
-		});
-		const evaluated = await evaluateAgainstBaseline({
-			baselineOnDisk,
-			effectiveBaseline,
-			reportKeys: perFile.reportKeys,
-			errorCountByFile: perFile.errorCountByFile,
-			updateBaseline: Boolean(opts.updateBaseline),
-			seed: false,
-			fullScan: selection.mode === "full",
-			baselinePath,
-		});
-		if (opts.seed) {
-			const seedDoc = (
-				await evaluateAgainstBaseline({
-					baselineOnDisk: null,
-					effectiveBaseline: null,
-					reportKeys: perFile.reportKeys,
-					errorCountByFile: perFile.errorCountByFile,
-					updateBaseline: false,
-					seed: true,
-					fullScan: true,
-					baselinePath,
-				})
-			).seedBaseline;
-			if (seedDoc) await writeBaselineIfChanged(baselinePath, seedDoc);
-			if (reportJson) {
-				const seeded = await evaluateAgainstBaseline({
-					baselineOnDisk: seedDoc ?? null,
-					effectiveBaseline: seedDoc ?? null,
-					reportKeys: perFile.reportKeys,
-					errorCountByFile: perFile.errorCountByFile,
-					updateBaseline: false,
-					seed: false,
-					fullScan: selection.mode === "full",
-					baselinePath,
-				});
-				printQualityReport({ ...seeded.report, exitCode: 0, ok: true });
-				process.exit(0);
-			}
-			exitWithResult(0, perFile.combined.warningCount, perFile.combined.fileCount);
-		}
-		const exitCode = resolveExitCode({
-			baselineOnDisk,
-			perFile,
-			evaluatedExit: evaluated.exitCode,
-		});
-		if (reportJson) {
-			printQualityReport({ ...evaluated.report, exitCode, ok: exitCode === 0 });
-			process.exit(exitCode);
-		}
-		if (!legacyJson) printRunHeader();
-		printLegacyViolations(perFile.combined);
-		if (legacyJson) {
-			outputJsonAndExit(perFile.combined);
-		}
-		let reportedErrors = perFile.combined.errorCount;
-		if (baselineOnDisk) reportedErrors = exitCode === 1 ? 1 : 0;
-		exitWithResult(reportedErrors, perFile.combined.warningCount, perFile.combined.fileCount);
-	} catch (error) {
-		if (!opts.json && !reportJson) printRunFooter({ kind: "crashed" });
-		handleFatal(error, reportJson);
 	}
+	return {
+		baselineOnDisk,
+		effectiveBaseline: await renamedBaseline(request, baselineOnDisk),
+	};
+}
+async function renamedBaseline(
+	request: ScanRequest,
+	baselineOnDisk: Awaited<ReturnType<typeof readBaselineFile>>,
+): Promise<Awaited<ReturnType<typeof readBaselineFile>>> {
+	if (!baselineOnDisk || request.renamePairs.length === 0) return baselineOnDisk;
+	try {
+		return await applyRenamesInMemory(baselineOnDisk, request.renamePairs);
+	} catch (error) {
+		handleFatal(error, request.reportJson);
+	}
+}
+async function writeSeed(
+	request: ScanRequest,
+	perFile: Awaited<ReturnType<typeof runPerFileScan>>,
+): Promise<void> {
+	const seedDoc = (
+		await evaluateAgainstBaseline(evaluationInput(request, perFile, { baseline: null, seed: true }))
+	).seedBaseline;
+	if (seedDoc) await writeBaselineIfChanged(request.baselinePath, seedDoc);
+	if (!request.reportJson) {
+		exitWithResult(0, perFile.combined.warningCount, perFile.combined.fileCount);
+	}
+	const seeded = await evaluateAgainstBaseline(
+		evaluationInput(request, perFile, { baseline: seedDoc ?? null, seed: false }),
+	);
+	printQualityReport({ ...seeded.report, exitCode: 0, ok: true });
+	process.exit(0);
+}
+async function printScanResult(
+	request: ScanRequest,
+	loaded: {
+		baselineOnDisk: Awaited<ReturnType<typeof readBaselineFile>>;
+		effectiveBaseline: Awaited<ReturnType<typeof readBaselineFile>>;
+	},
+	perFile: Awaited<ReturnType<typeof runPerFileScan>>,
+): Promise<void> {
+	const evaluated = await evaluateAgainstBaseline({
+		...evaluationInput(request, perFile, {
+			baseline: loaded.effectiveBaseline,
+			seed: false,
+		}),
+		baselineOnDisk: loaded.baselineOnDisk,
+		updateBaseline: Boolean(request.opts.updateBaseline),
+	});
+	const exitCode = resolveExitCode({
+		baselineOnDisk: loaded.baselineOnDisk,
+		perFile,
+		evaluatedExit: evaluated.exitCode,
+	});
+	if (request.reportJson) {
+		printQualityReport({ ...evaluated.report, exitCode, ok: exitCode === 0 });
+		process.exit(exitCode);
+	}
+	if (!request.opts.json) printRunHeader();
+	printLegacyViolations(perFile.combined);
+	if (request.opts.json) outputJsonAndExit(perFile.combined);
+	const reportedErrors = reportedErrorCount(
+		loaded.baselineOnDisk,
+		exitCode,
+		perFile.combined.errorCount,
+	);
+	exitWithResult(reportedErrors, perFile.combined.warningCount, perFile.combined.fileCount);
+}
+function reportedErrorCount(
+	baselineOnDisk: Awaited<ReturnType<typeof readBaselineFile>>,
+	exitCode: number,
+	errorCount: number,
+): number {
+	if (!baselineOnDisk) return errorCount;
+	if (exitCode === 1) return 1;
+	return 0;
+}
+function evaluationInput(
+	request: ScanRequest,
+	perFile: Awaited<ReturnType<typeof runPerFileScan>>,
+	mode: {
+		readonly baseline: Awaited<ReturnType<typeof readBaselineFile>>;
+		readonly seed: boolean;
+	},
+) {
+	return {
+		baselineOnDisk: mode.baseline,
+		effectiveBaseline: mode.baseline,
+		reportKeys: perFile.reportKeys,
+		errorCountByFile: perFile.errorCountByFile,
+		updateBaseline: false,
+		seed: mode.seed,
+		fullScan: mode.seed || request.selection.mode === "full",
+		baselinePath: request.baselinePath,
+	};
 }
 function printLegacyViolations(result: CombinedScanResult): void {
 	const violations = result.violations;
