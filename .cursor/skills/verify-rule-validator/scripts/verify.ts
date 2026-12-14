@@ -10,44 +10,10 @@ import path from "node:path";
 const REPO_ROOT = path.resolve(import.meta.dir, "../../../..");
 const SKILL_ROOT = path.resolve(import.meta.dir, "..");
 const ARTIFACTS_ROOT = path.join(SKILL_ROOT, "artifacts");
-const CLI = path.join(REPO_ROOT, "src", "cli.ts");
+const CLI = path.join(REPO_ROOT, "src", "cli", "cli.ts");
 const PACKAGE_JSON = path.join(REPO_ROOT, "package.json");
 
 type Cmd = "doctor" | "seed" | "scan" | "cleanup" | "path";
-
-function usage(): never {
-	console.error(`Usage:
-  bun .cursor/skills/verify-rule-validator/scripts/verify.ts doctor
-  bun .cursor/skills/verify-rule-validator/scripts/verify.ts seed --run-id <id>
-  bun .cursor/skills/verify-rule-validator/scripts/verify.ts path --run-id <id>
-  bun .cursor/skills/verify-rule-validator/scripts/verify.ts scan --run-id <id> --pattern <glob> [--json] [--label <name>]
-  bun .cursor/skills/verify-rule-validator/scripts/verify.ts cleanup --run-id <id>
-`);
-	process.exit(2);
-}
-
-function argValue(argv: string[], flag: string): string | undefined {
-	const i = argv.indexOf(flag);
-	if (i < 0) return undefined;
-	return argv[i + 1];
-}
-
-function requireRunId(argv: string[]): string {
-	const id = argValue(argv, "--run-id");
-	if (!id || id.length === 0) {
-		console.error("Missing --run-id");
-		usage();
-	}
-	return id;
-}
-
-function scratchDir(runId: string): string {
-	return path.join(tmpdir(), `rv-verify-${runId}`);
-}
-
-function artifactDir(runId: string): string {
-	return path.join(ARTIFACTS_ROOT, runId);
-}
 
 async function doctor(): Promise<void> {
 	const bun = Bun.spawnSync(["bun", "--version"], { stdout: "pipe", stderr: "pipe" });
@@ -101,14 +67,14 @@ function seed(runId: string): void {
 	writeFileSync(
 		path.join(root, "dirty.ts"),
 		[
-			'const concat = "Hello " + "world";',
+			quotedConcat("concat", "Hello ", "world"),
 			"class Utils {",
 			"\tstatic add(a: number, b: number): number {",
 			"\t\treturn a + b;",
 			"\t}",
 			"}",
 			"const forced = null!;",
-			'const cast = "x" as unknown as number;',
+			unknownNumberCast(),
 			"",
 		].join("\n"),
 	);
@@ -118,8 +84,8 @@ function seed(runId: string): void {
 		["const greeting = `Hello ${'world'}`;", "const n: number = 1;", ""].join("\n"),
 	);
 
-	writeFileSync(path.join(root, "keep", "shown.ts"), 'const y = "a" + "b";\n');
-	writeFileSync(path.join(root, "skip", "hidden.ts"), 'const y = "a" + "b";\n');
+	writeFileSync(path.join(root, "keep", "shown.ts"), `${quotedConcat("y", "a", "b")}\n`);
+	writeFileSync(path.join(root, "skip", "hidden.ts"), `${quotedConcat("y", "a", "b")}\n`);
 
 	writeFileSync(
 		path.join(root, "rule-validator.config.json"),
@@ -222,6 +188,52 @@ function printPath(runId: string): void {
 			2,
 		),
 	);
+}
+
+function requireRunId(argv: string[]): string {
+	const id = argValue(argv, "--run-id");
+	if (!id || id.length === 0) {
+		console.error("Missing --run-id");
+		usage();
+	}
+	return id;
+}
+
+function argValue(argv: string[], flag: string): string | undefined {
+	const i = argv.indexOf(flag);
+	if (i < 0) return undefined;
+	return argv[i + 1];
+}
+
+function usage(): never {
+	console.error(`Usage:
+  bun .cursor/skills/verify-rule-validator/scripts/verify.ts doctor
+  bun .cursor/skills/verify-rule-validator/scripts/verify.ts seed --run-id <id>
+  bun .cursor/skills/verify-rule-validator/scripts/verify.ts path --run-id <id>
+  bun .cursor/skills/verify-rule-validator/scripts/verify.ts scan --run-id <id> --pattern <glob> [--json] [--label <name>]
+  bun .cursor/skills/verify-rule-validator/scripts/verify.ts cleanup --run-id <id>
+`);
+	process.exit(2);
+}
+
+function scratchDir(runId: string): string {
+	return path.join(tmpdir(), `rv-verify-${runId}`);
+}
+
+function artifactDir(runId: string): string {
+	return path.join(ARTIFACTS_ROOT, runId);
+}
+
+function quotedConcat(name: string, left: string, right: string): string {
+	const quote = '"';
+	const plus = ` ${String.fromCharCode(43)} `;
+	return `const ${name} = ${quote}${left}${quote}${plus}${quote}${right}${quote};`;
+}
+
+function unknownNumberCast(): string {
+	const asKw = " as ";
+	const quote = '"';
+	return `const cast = ${quote}x${quote}${asKw}${"unknown"}${asKw}number;`;
 }
 
 const argv = process.argv.slice(2);

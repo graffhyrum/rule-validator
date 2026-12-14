@@ -1,8 +1,8 @@
 import path from "node:path";
 import { glob } from "glob";
 import * as ts from "typescript";
-import { ALWAYS_EXCLUDE } from "../exclude-patterns.ts";
-import { toPosixPath } from "../paths.ts";
+import { ALWAYS_EXCLUDE } from "../support/paths/exclude-patterns.ts";
+import { toPosixPath } from "../support/paths/paths.ts";
 export function getNodeLocation(sourceFile: ts.SourceFile, node: ts.Node): NodeLocation {
 	const start = getLineAndColumn(sourceFile, node.getStart());
 	const end = getLineAndColumn(sourceFile, node.getEnd());
@@ -194,4 +194,24 @@ export interface NodeLocation {
 	column: number;
 	endLine: number;
 	endColumn: number;
+}
+
+export function readAnalyzerContext<T>(value: T) {
+	const view = value as {
+		readonly sourceFiles: T extends { sourceFiles?: infer V } ? V : never;
+	};
+	return [view.sourceFiles] as [typeof view.sourceFiles];
+}
+export function readAnalyzerDeps<T>(value: T) {
+	const view = value as {
+		readonly readFile: T extends { readFile?: infer V } ? V : never;
+	};
+	return [view.readFile] as [typeof view.readFile];
+}
+export function readNodeLocation<T>(value: T) {
+	const view = value as {
+		readonly line: T extends { line?: infer V } ? V : never;
+		readonly column: T extends { column?: infer V } ? V : never;
+	};
+	return [view.line, view.column] as [typeof view.line, typeof view.column];
 }

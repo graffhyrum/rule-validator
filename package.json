@@ -20,7 +20,7 @@
 		"url": "git+https://github.com/graffhyrum/rule-validator.git"
 	},
 	"bin": {
-		"rule-validator": "./src/cli.ts"
+		"rule-validator": "./src/cli/cli.ts"
 	},
 	"files": [
 		"src",
@@ -45,18 +45,26 @@
 		"build": "bun scripts/build.ts && bun run build:declaration",
 		"build:declaration": "tsc --emitDeclarationOnly --project tsconfig.types.json",
 		"postbuild": "bun run remove-buildinfo",
-		"validate": "bun run src/cli.ts",
+		"validate": "bun run src/cli/cli.ts",
 		"remove-buildinfo": "bun -e \"try{await Bun.file('tsconfig.types.tsbuildinfo').unlink()}catch{}\"",
-		"dev": "bun run src/cli.ts",
+		"dev": "bun run src/cli/cli.ts",
 		"test": "bun test",
-		"test:coverage": "bun run scripts/coverage-threshold.ts",
-		"typecheck": "tsc --noEmit",
-		"check": "bunx oxlint . && bunx oxfmt --check .",
-		"fix": "bunx oxlint --fix . && bunx oxfmt .",
-		"custom-hooks": "bun scripts/run-stepdown.ts fix && bun run src/cli.ts",
-		"fastvet": "bun run build && bun typecheck && bun fix && bun run custom-hooks && bun run test:coverage",
-		"vet": "bun run fastvet",
-		"crap": "bun test --coverage --coverage-reporter=lcov && bunx crap4ts -c coverage/lcov.info -f lcov --exclude \"**/*.test.ts\""
+		"test:coverage": "bun scripts/vet/check/coverage-threshold.ts",
+		"typecheck": "bun check",
+		"fmt": "bun fmt --no-script",
+		"fmt:check": "bun fmt --no-script --check",
+		"lint": "bun lint --type-aware --no-script",
+		"lint:fix": "bun lint --fix --type-aware --no-script",
+		"rule-validator": "bun src/cli/cli.ts",
+		"stepdown": "stepdown-rule \"src/**/*.ts\" \"scripts/**/*.ts\"",
+		"crap4ts": "bun scripts/vet/check/crap4ts.ts",
+		"deslop-please-ts": "deslop-please-ts",
+		"mutate4ts": "mutate4ts",
+		"fastvet": "bun scripts/vet.ts",
+		"vet": "bun scripts/vet.ts",
+		"prepare": "bun scripts/setup-hooks.ts",
+		"version-packages": "changeset version",
+		"release": "changeset publish"
 	},
 	"dependencies": {
 		"arktype": "^2.2.9",
@@ -67,16 +75,23 @@
 		"typescript": "npm:@typescript/typescript6@^6.0.2"
 	},
 	"devDependencies": {
+		"@changesets/cli": "^3.1.0",
 		"@graffhyrum/crap4ts": "^2.2.0",
+		"@graffhyrum/deslop-please-ts": "^0.4.0",
+		"@graffhyrum/file-selector": "^0.2.0",
+		"@graffhyrum/mutate4ts": "^3.0.0",
 		"@graffhyrum/stepdown-rule": "^0.6.0",
 		"@types/bun": "^1.4.5",
 		"@types/node": "^26.6.5",
 		"@typescript/native": "npm:typescript@^7.0.2",
-		"oxfmt": "^0.74.0",
-		"oxlint": "^1.89.0"
+		"oxlint": "1.97.0",
+		"oxlint-tsgolint": "^7.0.2009"
 	},
 	"engines": {
 		"bun": "^1.4.5"
 	},
-	"packageManager": "bun@1.4.5"
+	"packageManager": "bun@1.4.5",
+	"patchedDependencies": {
+		"@graffhyrum/deslop-please-ts@0.4.0": "patches/@graffhyrum%2Fdeslop-please-ts@0.4.0.patch"
+	}
 }

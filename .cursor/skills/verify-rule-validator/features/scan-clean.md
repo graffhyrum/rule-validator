@@ -9,8 +9,8 @@ A user points the CLI at TypeScript that passes all rules and gets exit `0` with
 
 ## How to get to it (user POV)
 
-- `bun run src/cli.ts clean.ts`
-- `bun run src/cli.ts clean.ts --json`
+- `bun run src/cli/cli.ts clean.ts`
+- `bun run src/cli/cli.ts clean.ts --json`
 
 ## Driving it with verify.ts
 

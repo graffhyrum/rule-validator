@@ -5,7 +5,7 @@ description: Drive the rule-validator CLI the way a user does — scan files, JS
 
 # Verify rule-validator
 
-Primary surface: **CLI** (`bun run src/cli.ts` / `bun run validate`). Secondary: library API (`scanFiles` / `scanFile`) — not covered here; use unit tests for that.
+Primary surface: **CLI** (`bun run src/cli/cli.ts` / `bun run validate`). Secondary: library API (`scanFiles` / `scanFile`) — not covered here; use unit tests for that.
 
 This skill drives the real CLI from an **isolated scratch directory**. Never scan the repo tree as the proof target: default excludes skip `__fixtures__` and `*.test.ts`, and a shared cwd can pick up unrelated files.
 
@@ -39,13 +39,13 @@ Run first whenever a drive looks wrong:
 bun .cursor/skills/verify-rule-validator/scripts/verify.ts doctor
 ```
 
-Pass criteria: Bun available; `bun run src/cli.ts --version` equals package version; artifacts dir writable. Fail → fix env/build before driving.
+Pass criteria: Bun available; `bun run src/cli/cli.ts --version` equals package version; artifacts dir writable. Fail → fix env/build before driving.
 
 Optional: confirm scratch exists after seed via `path --run-id <RUN_ID>`.
 
 ## Drive
 
-Harness: the verify script wraps `bun run <repo>/src/cli.ts` with `cwd` set to the scratch dir.
+Harness: the verify script wraps `bun run <repo>/src/cli/cli.ts` with `cwd` set to the scratch dir.
 
 ```shell
 bun .cursor/skills/verify-rule-validator/scripts/verify.ts scan --run-id <RUN_ID> --pattern <glob> [--json] [--label <name>]
@@ -70,7 +70,7 @@ Location: `.cursor/skills/verify-rule-validator/artifacts/<RUN_ID>/`
 
 Proof standards:
 
-- Exercise the real CLI entry (`src/cli.ts`), not mocked `scanFiles` unit tests.
+- Exercise the real CLI entry (`src/cli/cli.ts`), not mocked `scanFiles` unit tests.
 - Capture the invoking command **and** the resulting exit code / JSON body (or human summary).
 - For mutations of config/files, re-scan and show the second result; do not trust seed alone.
 - Side effects to verify: exit code `0` vs `1`, which files appear in `violations` / `fileCount`, stderr for config failures.

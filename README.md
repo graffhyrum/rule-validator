@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="rule-validator" width="480" height="96">
+<img src="https://raw.githubusercontent.com/graffhyrum/rule-validator/main/docs/assets/banner.svg" alt="rule-validator" width="480" height="96">
 
 [![Bun 1.4.5](https://img.shields.io/badge/Bun-1.4.5-f9f1e1?logo=bun)](https://bun.sh)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -15,7 +15,7 @@
 
 **The problem.** You have project-specific prohibitions — patterns that should never appear in source — that a general-purpose linter does not know about, and you want them to fail a gate with stable, baseline-able output.
 
-**The solution.** `@graffhyrum/rule-validator` scans TS/JS files with both regex rules (`RULES` in [src/rules.ts](src/rules.ts)) and AST rules (`AST_RULES` in [src/rules/all-rules.ts](src/rules/all-rules.ts)), deduplicates the results ([src/scan-dedup.ts](src/scan-dedup.ts)), and assigns an exit code from the outcome.
+**The solution.** `@graffhyrum/rule-validator` scans TS/JS files with both regex rules (`RULES` in [src/support/rules/rules.ts](src/support/rules/rules.ts)) and AST rules (`AST_RULES` in [src/rules/registry/all-rules.ts](src/rules/registry/all-rules.ts)), deduplicates the results ([src/scan/text/scan-dedup.ts](src/scan/text/scan-dedup.ts)), and assigns an exit code from the outcome.
 
 **Why use rule-validator?**
 
@@ -26,35 +26,35 @@
 | Two JSON outputs      | `--json` for the legacy scan format, `--report json` for the structured report           |
 | Baselines             | `--baseline`, `--update-baseline`, and `--seed` to gate on new violations only           |
 | Doctor command        | A separate `doctor` command for environment diagnostics, with file-scoped flags rejected |
-| Library entry         | `scanFiles`, `scanFile`, and `RULES` exported from `src/index.ts`                        |
+| Library entry         | `scanFiles`, `scanFile`, and `RULES` exported from `src/scan/text/index.ts`              |
 
 ## Quick example
 
 You need [Bun](https://bun.sh) 1.4.5. From this directory, after `bun install` at the repository root:
 
 ```bash
-bun run src/cli.ts --help
-bun run src/cli.ts src/exclude-patterns.ts
+bun run src/cli/cli.ts --help
+bun run src/cli/cli.ts src/support/paths/exclude-patterns.ts
 ```
 
 `--help` exits 0. The file scan exits 0 and prints a pass line for 1 file. The rule count in that line is `RULES.length` — the AST rules still run even though the count names only the regex rules.
 
 ```bash
 bun run validate                                   # full project scan
-bun run src/cli.ts --files src/cli.ts              # scoped run
-bun run src/cli.ts --report json                   # structured report
-bun run src/cli.ts --json                          # legacy scan JSON
-bun run src/cli.ts --version                       # version from package.json
+bun run src/cli/cli.ts --files src/cli/cli.ts              # scoped run
+bun run src/cli/cli.ts --report json                   # structured report
+bun run src/cli/cli.ts --json                          # legacy scan JSON
+bun run src/cli/cli.ts --version                       # version from package.json
 ```
 
-With no baseline, warnings still exit 0 and errors exit 1 (`outcomeExitCode` in [src/run-frame.ts](src/run-frame.ts)). A usage error exits 2.
+With no baseline, warnings still exit 0 and errors exit 1 (`outcomeExitCode` in [src/scan/ast/run-frame.ts](src/scan/ast/run-frame.ts)). A usage error exits 2.
 
 ## Scan one file
 
-The pattern argument is a glob. `bun run validate` runs `bun run src/cli.ts` with no pattern, which scans `**/*.{ts,tsx,js,jsx}` using the excludes in [src/exclude-patterns.ts](src/exclude-patterns.ts). For a single file, pass its path:
+The pattern argument is a glob. `bun run validate` runs `bun run src/cli/cli.ts` with no pattern, which scans `**/*.{ts,tsx,js,jsx}` using the excludes in [src/support/paths/exclude-patterns.ts](src/support/paths/exclude-patterns.ts). For a single file, pass its path:
 
 ```bash
-bun run src/cli.ts src/exclude-patterns.ts
+bun run src/cli/cli.ts src/support/paths/exclude-patterns.ts
 ```
 
 A clean file prints a pass line and exits 0. A file with errors exits 1.
@@ -85,12 +85,12 @@ bun install
 cd packages/rule-validator
 ```
 
-The `bin` is `./src/cli.ts`. The package is published to npm as `@graffhyrum/rule-validator`; its license is MIT, and the text is [LICENSE](LICENSE). GitHub release tarballs remain available as an install option.
+The `bin` is `./src/cli/cli.ts`. The package is published to npm as `@graffhyrum/rule-validator`; its license is MIT, and the text is [LICENSE](LICENSE). GitHub release tarballs remain available as an install option.
 
 ## Quick start
 
-1. `bun run src/cli.ts --help` to see every flag.
-2. `bun run src/cli.ts src/exclude-patterns.ts` to scan one file.
+1. `bun run src/cli/cli.ts --help` to see every flag.
+2. `bun run src/cli/cli.ts src/support/paths/exclude-patterns.ts` to scan one file.
 3. `bun run validate` to scan the whole project with the default glob.
 4. Add `--report json` or `--json` when a gate needs machine-readable output.
 5. Seed a baseline with `--seed`, then use `--baseline` (the default path) so only new violations fail.
@@ -113,7 +113,7 @@ The pattern argument is a glob. These flags are on `rule-validator --help`:
 | `-V, --version`         | Print the version from `package.json`                           |
 | `-h, --help`            | Show the flags                                                  |
 
-`rule-validator doctor` is a separate command defined in [src/doctor/cli.ts](src/doctor/cli.ts). File-scoped flags are rejected with that command.
+`rule-validator doctor` is a separate command defined in [src/doctor/run/cli.ts](src/doctor/run/cli.ts). File-scoped flags are rejected with that command.
 
 ```text
 pattern | --files | --files-from ──► regex scan (RULES)  ─┐
@@ -124,7 +124,7 @@ pattern | --files | --files-from ──► regex scan (RULES)  ─┐
 
 ## Configuration
 
-The loader looks for `rule-validator.config.json` from the working directory up to the filesystem root (`findConfigFile` in [src/config.ts](src/config.ts)). A missing file changes nothing. The schema allows `exclude` and `rules`; a rule entry allows `exclude`. Any other key is rejected. Invalid JSON throws, and the CLI's top-level catch exits 1.
+The loader looks for `rule-validator.config.json` from the working directory up to the filesystem root (`findConfigFile` in [src/support/config/config.ts](src/support/config/config.ts)). A missing file changes nothing. The schema allows `exclude` and `rules`; a rule entry allows `exclude`. Any other key is rejected. Invalid JSON throws, and the CLI's top-level catch exits 1.
 
 ```json
 {
@@ -137,7 +137,7 @@ The loader looks for `rule-validator.config.json` from the working directory up 
 
 ## Call it from TypeScript
 
-[src/index.ts](src/index.ts) exports `scanFiles`, `scanFile`, and `RULES`. The package `main` is `./dist/index.js`, written by `bun run build`; types come from `bun run build:declaration`. The `exports` map exposes `.` and `./cli`.
+[src/scan/text/index.ts](src/scan/text/index.ts) exports `scanFiles`, `scanFile`, and `RULES`. The package `main` is `./dist/index.js`, written by `bun run build`; types come from `bun run build:declaration`. The `exports` map exposes `.` and `./cli`.
 
 ```ts
 import { scanFile, scanFiles, RULES } from "@graffhyrum/rule-validator";
@@ -159,14 +159,14 @@ With no baseline, warnings exit 0 and errors exit 1 (`outcomeExitCode`).
 
 ## Troubleshooting
 
-| Symptom                                          | Fix                                                                                                                      |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| Pass line rule count does not match the findings | The count is `RULES.length`; AST rules still run but are not counted in that line.                                       |
-| A file is unexpectedly scanned or skipped        | Check the pattern and the excludes in `src/exclude-patterns.ts`, plus `exclude` in `rule-validator.config.json`.         |
-| Exit 1 on warnings only                          | Warnings should exit 0; check for an error-level finding or an invalid config JSON, which the top-level catch maps to 1. |
-| Config key rejected                              | The schema allows only `exclude` and `rules`, with `exclude` inside a rule. Remove unknown keys.                         |
-| Baseline run fails unexpectedly                  | Use `--update-baseline` after a clean run, or `--seed` to rebuild the baseline from a full scan.                         |
-| Doctor rejects `--files`                         | That is intentional: file-scoped flags are not valid with `doctor`.                                                      |
+| Symptom                                          | Fix                                                                                                                            |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Pass line rule count does not match the findings | The count is `RULES.length`; AST rules still run but are not counted in that line.                                             |
+| A file is unexpectedly scanned or skipped        | Check the pattern and the excludes in `src/support/paths/exclude-patterns.ts`, plus `exclude` in `rule-validator.config.json`. |
+| Exit 1 on warnings only                          | Warnings should exit 0; check for an error-level finding or an invalid config JSON, which the top-level catch maps to 1.       |
+| Config key rejected                              | The schema allows only `exclude` and `rules`, with `exclude` inside a rule. Remove unknown keys.                               |
+| Baseline run fails unexpectedly                  | Use `--update-baseline` after a clean run, or `--seed` to rebuild the baseline from a full scan.                               |
+| Doctor rejects `--files`                         | That is intentional: file-scoped flags are not valid with `doctor`.                                                            |
 
 ## Limitations
 
@@ -174,7 +174,7 @@ With no baseline, warnings exit 0 and errors exit 1 (`outcomeExitCode`).
 - Rules are project-specific; this is not a general-purpose linter with a plugin ecosystem.
 - The pass-line count refers to regex rules only, even though AST rules run.
 - A missing config file is fine, but invalid JSON fails the CLI with exit 1.
-- `dist/` must be built before importing the package by name; in this checkout, import from `src/index.ts`.
+- `dist/` must be built before importing the package by name; in this checkout, import from `src/scan/text/index.ts`.
 
 ## FAQ
 
@@ -186,7 +186,7 @@ With no baseline, warnings exit 0 and errors exit 1 (`outcomeExitCode`).
 
 **Where does the config file live?** `rule-validator.config.json`, searched from the working directory up to the filesystem root. Missing is a no-op.
 
-**What does `doctor` do?** It is a separate diagnostics command defined in [src/doctor/cli.ts](src/doctor/cli.ts); file-scoped flags are rejected with it.
+**What does `doctor` do?** It is a separate diagnostics command defined in [src/doctor/run/cli.ts](src/doctor/run/cli.ts); file-scoped flags are rejected with it.
 
 **Why is the rule count smaller than I expected?** It is `RULES.length` — the regex rules. AST rules are additional and still execute.
 

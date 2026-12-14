@@ -11,7 +11,7 @@ A `rule-validator.config.json` with global `exclude` patterns skips matching fil
 ## How to get to it (user POV)
 
 - Place `rule-validator.config.json` at the project root (or an ancestor of cwd) with `"exclude": ["skip/**"]`.
-- Run `bun run src/cli.ts "**/*.ts" --json` from that project.
+- Run `bun run src/cli/cli.ts "**/*.ts" --json` from that project.
 
 ## Driving it with verify.ts
 
