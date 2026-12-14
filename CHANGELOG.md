@@ -1,5 +1,11 @@
 # @graffhyrum/rule-validator
 
+## 1.4.1
+
+### Patch Changes
+
+- fd9c95c: Stop bundling dependencies into dist; package size drops from 19 MB.
+
 ## 1.4.0
 
 ### Minor Changes
