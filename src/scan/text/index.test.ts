@@ -4,6 +4,10 @@ import type { PrintableViolation, Violation } from "./index";
 import { asRelativePosix } from "../../support/paths/paths.ts";
 import { readPrintableViolation, readScanResult } from "./violation-view.ts";
 
+// ?fresh: cli.test.ts mocks index.ts and that mock replaces the re-exported printViolations.
+const { printViolations } = (await import(
+	"./scan-summary.ts?fresh" as never
+)) as typeof import("./scan-summary.ts");
 
 // Clear mocks left by sibling test files (Bun shares one module cache per run).
 mock.restore();
@@ -41,7 +45,6 @@ const {
 	checkLineForViolations,
 	countBySeverity,
 	exitWithResult,
-	printViolations,
 	scanFile,
 	scanFiles,
 	scanFilesList,

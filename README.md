@@ -85,7 +85,7 @@ bun install
 cd packages/rule-validator
 ```
 
-The `bin` is `./src/cli/cli.ts`. The package is published to npm as `@graffhyrum/rule-validator`; its license is MIT, and the text is [LICENSE](LICENSE). GitHub release tarballs remain available as an install option.
+The `bin` is `src/cli/cli.ts`. The package is published to npm as `@graffhyrum/rule-validator`; its license is MIT, and the text is [LICENSE](LICENSE). GitHub release tarballs remain available as an install option.
 
 ## Quick start
 

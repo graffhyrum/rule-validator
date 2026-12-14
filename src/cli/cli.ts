@@ -32,7 +32,10 @@ import {
 	printDedupedDisplay,
 	printScanResult,
 } from "./cli-scan.ts";
-if (import.meta.main) {
+// Read main off a binding. A direct `import.meta.main` is rewritten by Bun.build
+// into `require.main === module`, which is true when the bundle is imported.
+const cliMeta = import.meta;
+if (cliMeta.main) {
 	try {
 		await main();
 	} catch (e) {

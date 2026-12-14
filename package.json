@@ -20,7 +20,7 @@
 		"url": "git+https://github.com/graffhyrum/rule-validator.git"
 	},
 	"bin": {
-		"rule-validator": "./src/cli/cli.ts"
+		"rule-validator": "src/cli/cli.ts"
 	},
 	"files": [
 		"src",
@@ -28,7 +28,9 @@
 		"README.md",
 		"CHANGELOG.md",
 		"LICENSE",
-		"!**/*.test.ts"
+		"!**/*.test.*",
+		"!**/__fixtures__/**",
+		"!**/test-helpers.*"
 	],
 	"type": "module",
 	"main": "./dist/index.js",
