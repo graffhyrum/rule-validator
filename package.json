@@ -69,25 +69,23 @@
 		"release": "changeset publish"
 	},
 	"dependencies": {
-		"arktype": "^2.2.9",
-		"commander": "^15.0.0",
-		"glob": "^14.0.4",
-		"minimatch": "^11.0.5",
+		"arktype": "^2.2.10",
+		"commander": "^15.1.0",
+		"glob": "^14.0.9",
+		"minimatch": "^11.0.13",
 		"picocolors": "^1.1.1",
 		"typescript": "npm:@typescript/typescript6@^6.0.2"
 	},
 	"devDependencies": {
-		"@changesets/cli": "^3.1.0",
+		"@changesets/cli": "^3.2.0",
 		"@graffhyrum/crap4ts": "^2.2.0",
 		"@graffhyrum/deslop-please-ts": "^0.4.0",
 		"@graffhyrum/file-selector": "^0.2.0",
 		"@graffhyrum/mutate4ts": "^3.0.0",
 		"@graffhyrum/stepdown-rule": "^0.6.0",
 		"@types/bun": "^1.4.5",
-		"@types/node": "^26.6.5",
-		"@typescript/native": "npm:typescript@^7.0.2",
-		"oxlint": "1.97.0",
-		"oxlint-tsgolint": "^7.0.2009"
+		"@types/node": "^26.6.12",
+		"@typescript/native": "npm:typescript@^7.0.2"
 	},
 	"engines": {
 		"bun": "^1.4.5"
