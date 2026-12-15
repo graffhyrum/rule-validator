@@ -56,3 +56,5 @@ telemetry-id
 .dolt/
 *.db
 dolt-monitor.pid.lock
+
+.mutate4ts-cache/
