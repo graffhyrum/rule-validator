@@ -1,0 +1,73 @@
+import { describe, it } from "bun:test";
+import { RuleTester } from "oxlint/plugins-dev";
+import plugin from "./plugin.mjs";
+
+RuleTester.describe = describe;
+RuleTester.it = it;
+
+const tester = new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } });
+
+const cases = [
+	{
+		rule: "no-wait-for-timeout",
+		invalid: "page.waitForTimeout(10);",
+		valid: "await page.waitForSelector('#ready');",
+	},
+	{
+		rule: "template-literals-only",
+		invalid: 'const label = "id" + value;',
+		valid: "const total = left + right;",
+	},
+	{
+		rule: "no-static-classes",
+		invalid: "class MathUtils { static add(a: number, b: number) { return a + b; } }",
+		valid: "class Counter { count = 0; increment() { this.count++; } }",
+	},
+	{
+		rule: "no-expect-typeof-tobe",
+		invalid: 'expect(typeof value).toBe("string");',
+		valid: 'expect(value).toBe("ok");',
+	},
+	{
+		rule: "no-to-be-instance-of",
+		invalid: "expect(value).toBeInstanceOf(Error);",
+		valid: "expect(errors).toBeInstanceOf(ArkErrors);",
+	},
+	{
+		rule: "no-unknown-as-cast",
+		invalid: "const forced = value as unknown as string;",
+		valid: "const count = Number.parseInt(raw, 10);",
+	},
+	{
+		rule: "no-raw-response-in-elysia",
+		invalid: 'import { Elysia } from "elysia";\nnew Response("raw");',
+		valid: 'import { Elysia } from "elysia";\nnew Response(proc.stdout).text();',
+	},
+	{
+		rule: "no-raw-locator-in-spec",
+		invalid: 'test.describe("spec", () => { page.locator("#raw").click(); });',
+		valid: 'const raw = page.locator("#raw");',
+	},
+	{
+		rule: "arktype-schema-strings",
+		invalid: 'import { type } from "arktype";\nconst bad = type("string.min(5).email");',
+		valid: 'import { type } from "arktype";\nconst good = type("string.email >= 5");',
+	},
+	{
+		rule: "type-predicate-name",
+		invalid: "function checkUser(value: unknown): value is { id: string } { return true; }",
+		valid: "function isUser(value: unknown): value is { id: string } { return true; }",
+	},
+	{
+		rule: "prefer-bun-file-io",
+		invalid: 'import { readFileSync } from "node:fs";\nconst text = readFileSync("path");',
+		valid: 'const text = await Bun.file("path").text();',
+	},
+] as const;
+
+for (const testCase of cases) {
+	tester.run(testCase.rule, plugin.rules[testCase.rule] as Parameters<typeof tester.run>[1], {
+		valid: [testCase.valid],
+		invalid: [{ code: testCase.invalid, errors: 1 }],
+	});
+}
