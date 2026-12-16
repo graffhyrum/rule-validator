@@ -1,5 +1,5 @@
 import * as ts from "typescript";
-import { createViolation, type ASTRule, type RuleContext } from "../registry/rule.js";
+import { createViolation, type ASTRule, type RuleContext } from "../registry";
 import { readRuleContext } from "../registry/rule.ts";
 import { arkParts, readArkBindings, type ArkBindings } from "./arktype-schema-data.ts";
 import { ensureBindings, messageFor, schemaIssues } from "./arktype-schema-issue.ts";

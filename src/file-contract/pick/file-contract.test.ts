@@ -34,6 +34,27 @@ const b = document.getElementById("b")!;
 export { a, b };
 `;
 
+async function withStdin(input: string | Uint8Array, run: () => Promise<void>): Promise<void> {
+	const bytes = typeof input === "string" ? new TextEncoder().encode(input) : input;
+	const original = Bun.stdin.stream;
+	let delivered = false;
+	Bun.stdin.stream = () =>
+		({
+			getReader: () => ({
+				read: async () => {
+					if (delivered) return { done: true as const, value: undefined };
+					delivered = true;
+					return { done: false as const, value: bytes };
+				},
+			}),
+		}) as ReturnType<typeof Bun.stdin.stream>;
+	try {
+		await run();
+	} finally {
+		Bun.stdin.stream = original;
+	}
+}
+
 describe.serial("file-contract units", () => {
 	const cwd = process.cwd();
 
@@ -171,6 +192,40 @@ describe.serial("file-contract units", () => {
 		await rm(dir, { recursive: true, force: true });
 	});
 
+	it("readPathLines keeps every entry of a 2000-line list", async () => {
+		const dir = await mkdtemp(path.join(os.tmpdir(), "rv-fc-list-"));
+		const list = path.join(dir, "paths.txt");
+		const lines = [
+			...Array.from({ length: 1998 }, () => "src/clean.ts"),
+			"src/does-not-exist.ts",
+			"README.md",
+		];
+		await writeFile(list, `${lines.join("\n")}\n`);
+
+		expect(await readPathLines(list, "paths")).toEqual(lines);
+
+		await rm(dir, { recursive: true, force: true });
+	});
+
+	it("buildFileSelection drops literal paths that do not exist", async () => {
+		const dir = await mkdtemp(path.join(os.tmpdir(), "rv-fc-missing-"));
+		process.chdir(dir);
+
+		const selection = await buildFileSelection(
+			{
+				filesFlags: ["src/missing.ts"],
+				filesFromPresent: false,
+				filesFromEmpty: false,
+				legacyPatternPresent: false,
+			},
+			["src/missing.ts"],
+		);
+
+		expect(readFileSelection(selection)).toEqual(["scoped", DEFAULT_SCAN_PATTERN, []]);
+
+		await rm(dir, { recursive: true, force: true });
+	});
+
 	it("reads path lists and rename maps from files", async () => {
 		const dir = await mkdtemp(path.join(os.tmpdir(), "rv-fc-"));
 		const list = path.join(dir, "paths.txt");
@@ -194,103 +249,25 @@ describe.serial("file-contract units", () => {
 		await rm(dir, { recursive: true, force: true });
 	});
 
-	it("readStdinUtf8 decodes piped bytes", async () => {
-		const pkgRoot = path.resolve(import.meta.dir, "..", "..", "..");
-		const proc = Bun.spawn(
-			[
-				"bun",
-				"-e",
-				"import { readStdinUtf8 } from './src/file-contract/pick/read-inputs.ts'; console.log(JSON.stringify(await readStdinUtf8()));",
-			],
-			{
-				cwd: pkgRoot,
-				stdin: new ReadableStream({
-					start(controller) {
-						controller.enqueue(new TextEncoder().encode("line1\nline2"));
-						controller.close();
-					},
-				}),
-				stdout: "pipe",
-			},
-		);
-		const out = await new Response(proc.stdout).text();
-		expect(await proc.exited).toBe(0);
-		expect(JSON.parse(out.trim())).toBe("line1\nline2");
+	it("readPathLines reads paths from stdin", async () => {
+		await withStdin("a.ts\nb.ts", async () => {
+			expect(await readPathLines("-", "paths")).toEqual(["a.ts", "b.ts"]);
+		});
 	});
 
-	it("readPathLines and readRenamePairs read stdin when source is -", async () => {
-		const pkgRoot = path.resolve(import.meta.dir, "..", "..", "..");
-		const readPaths = Bun.spawn(
-			[
-				"bun",
-				"-e",
-				`import { readPathLines } from './src/file-contract/pick/read-inputs.ts';
-const paths = await readPathLines('-', 'paths');
-console.log(JSON.stringify(paths));`,
-			],
-			{
-				cwd: pkgRoot,
-				stdin: new ReadableStream({
-					start(controller) {
-						controller.enqueue(new TextEncoder().encode("a.ts\nb.ts"));
-						controller.close();
-					},
-				}),
-				stdout: "pipe",
-			},
-		);
-		expect(JSON.parse((await new Response(readPaths.stdout).text()).trim())).toEqual([
-			"a.ts",
-			"b.ts",
-		]);
+	it("readPathLines rejects a BOM from stdin", async () => {
+		const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode("a.ts\n")]);
+		await withStdin(bytes, async () => {
+			await expect(readPathLines("-", "stdin")).rejects.toThrow(
+				new UsageError("stdin: UTF-8 BOM is not allowed"),
+			);
+		});
+	});
 
-		const readBom = Bun.spawn(
-			[
-				"bun",
-				"-e",
-				`import { readPathLines } from './src/file-contract/pick/read-inputs.ts';
-try {
-  await readPathLines('-', 'stdin');
-  console.log('unexpected-ok');
-} catch (e) {
-  console.log(e instanceof Error ? e.message : String(e));
-}`,
-			],
-			{
-				cwd: pkgRoot,
-				stdin: new ReadableStream({
-					start(controller) {
-						controller.enqueue(new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode("a.ts\n")]));
-						controller.close();
-					},
-				}),
-				stdout: "pipe",
-			},
-		);
-		expect((await new Response(readBom.stdout).text()).trim()).toContain("UTF-8 BOM is not allowed");
-
-		const readRenames = Bun.spawn(
-			[
-				"bun",
-				"-e",
-				`import { readRenamePairs } from './src/file-contract/pick/read-inputs.ts';
-const pairs = await readRenamePairs('-', 'renames');
-console.log(JSON.stringify(pairs));`,
-			],
-			{
-				cwd: pkgRoot,
-				stdin: new ReadableStream({
-					start(controller) {
-						controller.enqueue(new TextEncoder().encode("old.ts\tnew.ts\n"));
-						controller.close();
-					},
-				}),
-				stdout: "pipe",
-			},
-		);
-		expect(JSON.parse((await new Response(readRenames.stdout).text()).trim())).toEqual([
-			{ from: "old.ts", to: "new.ts" },
-		]);
+	it("readRenamePairs reads rename pairs from stdin", async () => {
+		await withStdin("old.ts\tnew.ts\n", async () => {
+			expect(await readRenamePairs("-", "renames")).toEqual([{ from: "old.ts", to: "new.ts" }]);
+		});
 	});
 
 	it("builds file selections and discovers keys in a temp tree", async () => {

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { readBaselineFile } from "./baseline.ts";
 import { evaluateAgainstBaseline , readEvaluateResult} from "./evaluate.ts";
-import { BASELINE_VERSION, type BaselineDocument , readBaselineDocument} from "./types.ts";
+import { BASELINE_VERSION, type BaselineDocument , readBaselineDocument, QUALITY_REPORT_SCHEMA} from "./types.ts";
 
 let dir = "";
 
@@ -27,6 +27,32 @@ describe("evaluateAgainstBaseline", () => {
 		});
 		expect(readEvaluateResult(result)[0]).toBe(1);
 		expect(readEvaluateResult(result)[2]).toBeUndefined();
+	});
+
+	it("ignores violations for files outside the report", async () => {
+		const result = await evaluateAgainstBaseline({
+			baselineOnDisk: null,
+			effectiveBaseline: null,
+			reportKeys: ["a.ts"],
+			errorCountByFile: new Map([
+				["a.ts", 0],
+				["hidden.ts", 3],
+			]),
+			updateBaseline: false,
+			seed: false,
+			fullScan: false,
+			baselinePath: "unused.json",
+		});
+
+		expect(readEvaluateResult(result)[0]).toBe(0);
+		expect(readEvaluateResult(result)[1]).toEqual({
+			schema: QUALITY_REPORT_SCHEMA,
+			tool: "rule-validator",
+			exitCode: 0,
+			ok: true,
+			files: [{ path: "a.ts", violations: 0, baseline: 0, status: "ok" }],
+			totals: { files: 1, violations: 0, failed: 0 },
+		});
 	});
 
 	it("seeds a baseline from the current counts", async () => {

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { beforeAll, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import packageJson from "../../package.json";
@@ -7,13 +7,18 @@ const ROOT = join(import.meta.dir, "..", "..");
 const MAX_UNPACKED_BYTES = 500 * 1024;
 const MAX_DIST_FILE_BYTES = 200 * 1024;
 
-test("packed tarball stays under the size budget", async () => {
+let report: PackReport;
+
+beforeAll(async () => {
 	await rm(join(ROOT, "dist"), { recursive: true, force: true });
 	const built = await run(["bun", "run", "build"]);
 	expect(built.exitCode, built.stderr).toBe(0);
 	const packed = await run(["npm", "pack", "--dry-run", "--json"]);
 	expect(packed.exitCode, packed.stderr).toBe(0);
-	const report = readPackReport(packed.stdout);
+	report = readPackReport(packed.stdout);
+});
+
+test("packed tarball stays under the size budget", () => {
 	expect(report.unpackedSize).toBeLessThan(MAX_UNPACKED_BYTES);
 	for (const file of report.files) {
 		if (!file.path.startsWith("dist/")) continue;
