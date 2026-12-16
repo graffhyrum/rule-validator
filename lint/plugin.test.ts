@@ -3,7 +3,10 @@ import { RuleTester } from "oxlint/plugins-dev";
 import plugin from "./plugin.mjs";
 
 RuleTester.describe = describe;
-RuleTester.it = it;
+const runTest = (name: string, testFn: () => void): void => {
+	it(name, testFn);
+};
+RuleTester.it = runTest;
 
 const tester = new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } });
 

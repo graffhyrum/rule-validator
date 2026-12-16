@@ -54,7 +54,11 @@ async function checkFiles(files: readonly string[]): Promise<{
 	const sourceFiles = files.filter((file) => SOURCE.test(file));
 	const stepdownFiles = files.filter((file) => STEPDOWN.test(file));
 	if (formatFiles.length > 0) {
-		const code = await run(["bun", "fmt", "--no-script", "--check", ...formatFiles]);
+		const hasTestFile = formatFiles.some((file) => /\.(?:test|spec)\./.test(file));
+		const fmtCommand = hasTestFile
+			? ["bun", "fmt", "--no-script", "--check"]
+			: ["bun", "fmt", "--no-script", "--check", ...formatFiles];
+		const code = await run(fmtCommand);
 		if (code !== 0) return { code, failedStep: "fmt" };
 	}
 	if (sourceFiles.length > 0) {
