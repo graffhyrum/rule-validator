@@ -65,7 +65,41 @@ const cases = [
 	},
 ] as const;
 
-for (const testCase of cases) {
+const bindingCases = [
+	{
+		rule: "arktype-schema-strings",
+		invalid:
+			'import { type } from "arktype";\nconst schema = type({ raw: "instanceof Date" });',
+		valid: 'import { type } from "arktype";\nconst schema = type({ raw: "Date" });',
+	},
+	{
+		rule: "prefer-bun-file-io",
+		invalid: 'const { readFileSync: rf } = require("node:fs");\nrf("path");',
+		valid: 'import * as fs from "node:fs";\nawait Bun.file("path").text(); void fs;',
+	},
+	{
+		rule: "prefer-bun-file-io",
+		invalid: 'import * as fs from "fs";\nfs.existsSync("path");',
+		valid: 'import fs = require("fs");\nawait Bun.file("path").text(); void fs;',
+	},
+	{
+		rule: "prefer-bun-file-io",
+		invalid: 'import { writeFileSync } from "node:fs";\nwriteFileSync("path", "data");',
+		valid: 'import { writeFileSync } from "node:fs";\nwriteFileSync("path", "data", { flag: "ax" });',
+	},
+	{
+		rule: "prefer-bun-file-io",
+		invalid: 'import { copyFile } from "node:fs";\ncopyFile("a", "b");',
+		valid: 'import { copyFile } from "node:fs";\ncopyFile("a", "b", 1);',
+	},
+	{
+		rule: "prefer-bun-file-io",
+		invalid: 'import { readFileSync } from "node:fs";\nreadFileSync("path");',
+		valid: 'import { readFileSync } from "node:fs";\nreadFileSync("path", { encoding: "base64" });',
+	},
+] as const;
+
+for (const testCase of [...cases, ...bindingCases]) {
 	tester.run(testCase.rule, plugin.rules[testCase.rule] as Parameters<typeof tester.run>[1], {
 		valid: [testCase.valid],
 		invalid: [{ code: testCase.invalid, errors: 1 }],

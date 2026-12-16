@@ -1,20 +1,7 @@
-/**
- * Deterministic generator for the rule-validator vs oxlint-plugin benchmark corpus.
- *
- * Run from the repo root (or anywhere; paths are resolved from this file):
- *   bun benchmark/generate-corpus.ts
- *
- * Writes only under benchmark/corpus/:
- *   unit-NNN.ts / unit-NNN.test.ts  parse-valid TypeScript fixtures
- *   files.txt                      sorted relative paths for --files-from
- *   manifest.json                  expected canonical rule ids per file
- *
- * Findings are taken from the baseline CLI itself and deduplicated by
- * (file, line, rule), because the baseline reports regex and AST findings for
- * the same site at different columns.
- */
-import { mkdir, readdir, unlink, writeFile } from "node:fs/promises";
+/** Deterministic generator for the rule-pack admission corpus. */
+import { mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
+import { CANONICAL_RULE_IDS } from "./rule-ids.ts";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 const CORPUS = path.join(ROOT, "benchmark", "corpus");
@@ -361,47 +348,34 @@ function countLoc(content: string): number {
 	return content.endsWith("\n") ? content.split("\n").length - 1 : content.split("\n").length;
 }
 
-interface BaselineViolation {
-	readonly file: string;
-	readonly line: number;
-	readonly rule: string;
-}
-
-async function baselineFindings(rels: readonly string[]): Promise<{
+async function rulePackFindings(rels: readonly string[]): Promise<{
 	byFile: Map<string, Set<string>>;
 	byRule: Map<string, number>;
 	total: number;
 }> {
-	const child = Bun.spawn({
-		cmd: ["bun", "run", "src/cli/cli.ts", "--json", "--files-from", "benchmark/corpus/files.txt"],
-		cwd: ROOT,
-		stdout: "pipe",
-		stderr: "pipe",
-	});
-	const [stdout, stderr] = await Promise.all([
-		new Response(child.stdout).text(),
-		new Response(child.stderr).text(),
-	]);
-	await child.exited;
-	let parsed: { violations?: BaselineViolation[] };
-	try {
-		parsed = JSON.parse(stdout);
-	} catch {
-		throw new Error(
-			`baseline CLI did not emit JSON (exit ${child.exitCode}): ${stderr}\n${stdout}`,
-		);
+	const run = Bun.spawnSync(
+		["bunx", "oxlint", "-c", "lint/.oxlintrc.json", "--format", "json", ...rels],
+		{ cwd: ROOT, stdout: "pipe", stderr: "pipe" },
+	);
+	if (run.exitCode !== 0 && run.exitCode !== 1) {
+		throw new Error(new TextDecoder().decode(run.stderr));
 	}
+	const parsed = JSON.parse(new TextDecoder().decode(run.stdout)) as {
+		diagnostics: Array<{ code: string; filename: string }>;
+	};
 	const byFile = new Map<string, Set<string>>();
 	const byRule = new Map<string, number>();
 	const seen = new Set<string>();
-	for (const violation of parsed.violations ?? []) {
-		const key = `${violation.file}\u0000${violation.line}\u0000${violation.rule}`;
+	for (const diagnostic of parsed.diagnostics) {
+		const rule = CANONICAL_RULE_IDS[diagnostic.code];
+		if (rule === undefined) throw new Error(`unexpected rule id ${diagnostic.code}`);
+		const key = `${diagnostic.filename}\u0000${rule}`;
 		if (seen.has(key)) continue;
 		seen.add(key);
-		const rules = byFile.get(violation.file) ?? new Set<string>();
-		rules.add(violation.rule);
-		byFile.set(violation.file, rules);
-		byRule.set(violation.rule, (byRule.get(violation.rule) ?? 0) + 1);
+		const rules = byFile.get(diagnostic.filename) ?? new Set<string>();
+		rules.add(rule);
+		byFile.set(diagnostic.filename, rules);
+		byRule.set(rule, (byRule.get(rule) ?? 0) + 1);
 	}
 	for (const rel of rels) {
 		if (!byFile.has(rel)) byFile.set(rel, new Set<string>());
@@ -412,15 +386,15 @@ async function baselineFindings(rels: readonly string[]): Promise<{
 async function main(): Promise<void> {
 	await mkdir(CORPUS, { recursive: true });
 	for (const entry of await readdir(CORPUS)) {
-		if (GENERATED_NAME.test(entry)) await unlink(path.join(CORPUS, entry));
+		if (GENERATED_NAME.test(entry)) await Bun.file(path.join(CORPUS, entry)).delete();
 	}
 
 	const files = buildFiles();
-	await Promise.all(files.map((file) => writeFile(path.join(ROOT, file.rel), file.content)));
+	await Promise.all(files.map((file) => Bun.write(path.join(ROOT, file.rel), file.content)));
 	const rels = files.map((file) => file.rel).sort();
-	await writeFile(FILES_FROM, `${rels.join("\n")}\n`);
+	await Bun.write(FILES_FROM, `${rels.join("\n")}\n`);
 
-	const { byFile, byRule, total } = await baselineFindings(rels);
+	const { byFile, byRule, total } = await rulePackFindings(rels);
 	const manifest: { files: Record<string, { rules: string[] }> } = {
 		files: Object.fromEntries(
 			rels.map((rel) => {
@@ -429,12 +403,12 @@ async function main(): Promise<void> {
 			}),
 		),
 	};
-	await writeFile(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
+	await Bun.write(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
 
 	const totalLoc = files.reduce((sum, file) => sum + countLoc(file.content), 0);
 	console.log(`files: ${files.length}`);
 	console.log(`LoC: ${totalLoc}`);
-	console.log(`expected findings (deduped by file+line+rule): ${total}`);
+	console.log(`expected rules per file: ${total}`);
 	console.log("by rule:");
 	for (const rule of RULE_IDS) console.log(`  ${rule}: ${byRule.get(rule) ?? 0}`);
 }

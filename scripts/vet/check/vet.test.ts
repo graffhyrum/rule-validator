@@ -28,7 +28,7 @@ test("VET_STEPS defines a valid DAG with expected dependencies and no exclusive 
     "lint",
     "test",
     "stepdown",
-    "rule-validator",
+    "rules",
     "crap4ts",
     "deslop-please-ts",
   ]);

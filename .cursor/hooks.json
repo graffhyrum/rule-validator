@@ -1,6 +1,17 @@
 {
 	"version": 1,
 	"hooks": {
+		"postToolUse": [
+			{
+				"command": "bun .cursor/hooks/rules-after-edit.ts",
+				"matcher": "Write"
+			}
+		],
+		"afterFileEdit": [
+			{
+				"command": "bun .cursor/hooks/rules-after-edit.ts"
+			}
+		],
 		"stop": [
 			{
 				"command": "bun run vet --quiet"

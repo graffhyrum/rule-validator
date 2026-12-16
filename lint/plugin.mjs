@@ -110,47 +110,40 @@ function isInstanceMember(member) {
  * ArkType schema string helpers (rule 9)
  * ------------------------------------------------------------------ */
 
+const SCHEMA_SKIP_TYPES = new Set([
+	"CallExpression",
+	"ArrowFunctionExpression",
+	"FunctionExpression",
+	"FunctionDeclaration",
+]);
+const NON_CHILD_KEYS = new Set(["parent", "loc", "range", "start", "end", "tokens", "comments"]);
+
+function isAstNode(value) {
+	return value !== null && typeof value === "object" && typeof value.type === "string";
+}
+
+function schemaString(node) {
+	if (node.type === "Literal" && typeof node.value === "string") return node.value;
+	if (node.type !== "TemplateLiteral" || node.expressions.length > 0) return undefined;
+	const quasi = node.quasis[0];
+	const value = quasi?.value;
+	const text = value && (value.cooked ?? value.raw);
+	return typeof text === "string" ? text : undefined;
+}
+
 function collectSchemaStrings(node, out) {
-	if (!node || typeof node !== "object") return;
-	if (node.type === "Literal" && typeof node.value === "string") {
-		out.push({ node, text: node.value });
+	if (!isAstNode(node)) return;
+	const text = schemaString(node);
+	if (text !== undefined) {
+		out.push({ node, text });
 		return;
 	}
-	if (node.type === "TemplateLiteral" && node.expressions.length === 0) {
-		const quasi = node.quasis[0];
-		const value = quasi && quasi.value;
-		const text = value && (value.cooked ?? value.raw);
-		if (typeof text === "string") out.push({ node, text });
-		return;
-	}
-	if (
-		node.type === "CallExpression" ||
-		node.type === "ArrowFunctionExpression" ||
-		node.type === "FunctionExpression" ||
-		node.type === "FunctionDeclaration"
-	) {
-		return;
-	}
-	for (const key of Object.keys(node)) {
-		if (
-			key === "parent" ||
-			key === "loc" ||
-			key === "range" ||
-			key === "start" ||
-			key === "end" ||
-			key === "tokens" ||
-			key === "comments"
-		) {
-			continue;
-		}
-		const value = node[key];
+	if (SCHEMA_SKIP_TYPES.has(node.type)) return;
+	for (const [key, value] of Object.entries(node)) {
+		if (NON_CHILD_KEYS.has(key)) continue;
 		if (Array.isArray(value)) {
-			for (const child of value) {
-				if (child && typeof child === "object" && typeof child.type === "string") {
-					collectSchemaStrings(child, out);
-				}
-			}
-		} else if (value && typeof value === "object" && typeof value.type === "string") {
+			for (const child of value) collectSchemaStrings(child, out);
+		} else {
 			collectSchemaStrings(value, out);
 		}
 	}

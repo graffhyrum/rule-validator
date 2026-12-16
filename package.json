@@ -2,10 +2,11 @@
 	"$schema": "https://json.schemastore.org/package.json",
 	"name": "@graffhyrum/rule-validator",
 	"version": "1.4.1",
-	"description": "Checks TypeScript and JavaScript files against lint rules",
+	"description": "Local oxlint rule pack for agent quality gates",
 	"keywords": [
 		"code-quality",
 		"linter",
+		"oxlint",
 		"static-analysis",
 		"typescript"
 	],
@@ -19,37 +20,20 @@
 		"type": "git",
 		"url": "git+https://github.com/graffhyrum/rule-validator.git"
 	},
-	"bin": {
-		"rule-validator": "src/cli/cli.ts"
-	},
 	"files": [
-		"src",
-		"dist",
+		"lint",
 		"README.md",
 		"CHANGELOG.md",
 		"LICENSE",
-		"!**/*.test.*",
-		"!**/__fixtures__/**",
-		"!**/test-helpers.*"
+		"!**/*.test.*"
 	],
 	"type": "module",
-	"main": "./dist/index.js",
-	"types": "./dist/index.d.ts",
-	"exports": {
-		".": "./dist/index.js",
-		"./cli": "./dist/cli.js"
-	},
 	"publishConfig": {
 		"access": "public",
 		"registry": "https://registry.npmjs.org"
 	},
 	"scripts": {
-		"build": "bun scripts/build.ts && bun run build:declaration",
-		"build:declaration": "tsc --emitDeclarationOnly --project tsconfig.types.json",
-		"postbuild": "bun run remove-buildinfo",
-		"validate": "bun lint --no-script --config lint/.oxlintrc.json --max-warnings=1000",
-		"remove-buildinfo": "bun -e \"try{await Bun.file('tsconfig.types.tsbuildinfo').unlink()}catch{}\"",
-		"dev": "bun run src/cli/cli.ts",
+		"validate": "bun lint --no-script --config lint/.oxlintrc.json",
 		"test": "bun test",
 		"test:coverage": "bun scripts/vet/check/coverage-threshold.ts",
 		"typecheck": "bun check",
@@ -57,35 +41,26 @@
 		"fmt:check": "bun fmt --no-script --check",
 		"lint": "bun lint --type-aware --no-script",
 		"lint:fix": "bun lint --fix --type-aware --no-script",
-		"rule-validator": "bun run validate",
-		"stepdown": "stepdown-rule \"src/**/*.ts\" \"scripts/**/*.ts\"",
+		"rules": "bun run validate",
+		"stepdown": "stepdown-rule \"scripts/**/*.ts\"",
 		"crap4ts": "bun scripts/vet/check/crap4ts.ts",
 		"deslop-please-ts": "deslop-please-ts",
-		"mutate4ts": "bun scripts/vet/mutate.ts",
 		"fastvet": "bun scripts/vet.ts",
 		"vet": "bun scripts/vet.ts",
 		"prepare": "bun scripts/setup-hooks.ts",
 		"version-packages": "changeset version",
 		"release": "changeset publish"
 	},
-	"dependencies": {
-		"arktype": "^2.2.10",
-		"commander": "^15.1.0",
-		"glob": "^14.0.9",
-		"minimatch": "^11.0.13",
-		"picocolors": "^1.1.1",
-		"typescript": "npm:@typescript/typescript6@^6.0.2"
-	},
 	"devDependencies": {
 		"@changesets/cli": "^3.2.0",
 		"@graffhyrum/crap4ts": "^2.2.0",
 		"@graffhyrum/deslop-please-ts": "^0.4.0",
 		"@graffhyrum/file-selector": "^0.2.0",
-		"@graffhyrum/mutate4ts": "^3.1.1",
 		"@graffhyrum/stepdown-rule": "^0.6.0",
 		"@types/bun": "^1.4.5",
 		"@types/node": "^26.6.12",
 		"@typescript/native": "npm:typescript@^7.0.2",
+		"minimatch": "^11.0.13",
 		"oxlint": "1.98.0"
 	},
 	"engines": {

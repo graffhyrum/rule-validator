@@ -1,7 +1,5 @@
-import { existsSync } from "node:fs";
-
 async function main(): Promise<number> {
-	if (!existsSync(".git")) return 0;
+	if (!(await Bun.file(".git").exists())) return 0;
 	const proc = Bun.spawn(["git", "config", "core.hooksPath", ".githooks"], {
 		stdout: "inherit",
 		stderr: "inherit",

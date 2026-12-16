@@ -1,4 +1,5 @@
 {
+	"ignorePatterns": ["benchmark/corpus/**", "benchmark/results/**"],
 	"jsPlugins": ["./plugin.mjs"],
 	"plugins": ["typescript"],
 	"categories": {
@@ -18,10 +19,10 @@
 		"rv/no-expect-typeof-tobe": "error",
 		"rv/no-to-be-instance-of": "error",
 		"rv/no-unknown-as-cast": "error",
-		"rv/no-raw-response-in-elysia": "warn",
+		"rv/no-raw-response-in-elysia": "error",
 		"rv/no-raw-locator-in-spec": "error",
 		"rv/arktype-schema-strings": "error",
 		"rv/type-predicate-name": "error",
-		"rv/prefer-bun-file-io": "warn"
+		"rv/prefer-bun-file-io": "error"
 	}
 }

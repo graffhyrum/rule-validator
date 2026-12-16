@@ -15,7 +15,7 @@ export type ConcurrentVetStepId =
 	| "lint"
 	| "test"
 	| "stepdown"
-	| "rule-validator"
+	| "rules"
 	| "crap4ts"
 	| "deslop-please-ts";
 
@@ -67,25 +67,21 @@ export const VET_STEPS = [
 		id: "stepdown",
 		label: "stepdown",
 		after: ["test"],
-		run: (signal) =>
-			runCommandStep(["stepdown-rule", "src/**/*.ts", "scripts/**/*.ts"], { signal }),
+		run: (signal) => runCommandStep(["stepdown-rule", "scripts/**/*.ts"], { signal }),
 	},
 	{
 		kind: "concurrent",
-		id: "rule-validator",
-		label: "rule-validator",
+		id: "rules",
+		label: "rules",
 		after: ["stepdown"],
 		run: (signal) =>
-			runCommandStep(
-				["bun", "lint", "--no-script", "--config", "lint/.oxlintrc.json", "--max-warnings=1000"],
-				{ signal },
-			),
+			runCommandStep(["bun", "lint", "--no-script", "--config", "lint/.oxlintrc.json"], { signal }),
 	},
 	{
 		kind: "concurrent",
 		id: "crap4ts",
 		label: "crap4ts",
-		after: ["rule-validator"],
+		after: ["rules"],
 		run: (signal) => runCrap4ts(signal),
 	},
 	{

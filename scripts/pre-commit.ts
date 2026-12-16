@@ -2,8 +2,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { minimatch } from "minimatch";
-import { REGEX_SCAN_DEFAULT_EXCLUDES } from "../src/support/paths/exclude-patterns.ts";
 import { appendMetric } from "./hooks/metrics.ts";
+
+const GENERATED_EXCLUDES = ["benchmark/corpus/**", "benchmark/results/**"] as const;
 
 const SELECTOR_SCHEMA = "ts-quality/file-selector/v1";
 const FORMATTABLE = /\.(?:tsx?|jsx?|mjs|cjs|json|md|css|html|ya?ml|toml)$/;
@@ -64,7 +65,6 @@ async function checkFiles(files: readonly string[]): Promise<{
 			"--type-aware",
 			"--config",
 			"lint/.oxlintrc.json",
-			"--max-warnings=1000",
 			...sourceFiles,
 		]);
 		if (code !== 0) return { code, failedStep: "lint" };
@@ -87,10 +87,9 @@ async function checkLists(
 				"--no-script",
 				"--config",
 				"lint/.oxlintrc.json",
-				"--max-warnings=1000",
 				...scanned,
 			]);
-			if (code !== 0) return { code, failedStep: "rule-validator" };
+			if (code !== 0) return { code, failedStep: "rules" };
 		}
 		if (stepdownFiles.length > 0) {
 			const list = join(dir, "stepdown.txt");
@@ -191,7 +190,7 @@ function commandEnv(): NodeJS.ProcessEnv {
 
 function inScope(file: string): boolean {
 	const posix = file.replaceAll("\\", "/");
-	return !REGEX_SCAN_DEFAULT_EXCLUDES.some((pattern) => minimatch(posix, pattern, { dot: true }));
+	return !GENERATED_EXCLUDES.some((pattern) => minimatch(posix, pattern, { dot: true }));
 }
 
 if (import.meta.main) {
