@@ -33,9 +33,6 @@ jobs:
       - name: Install and vet
         run: bun install --frozen-lockfile && bun run vet
 
-      - name: Build
-        run: bun run build
-
       - name: Publish with provenance
         run: npm publish --provenance --access public
 
