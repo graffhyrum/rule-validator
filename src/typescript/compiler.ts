@@ -60,14 +60,16 @@ async function parseSourceFiles(
 	readFile: AnalyzerDeps["readFile"],
 ): Promise<Map<string, ts.SourceFile>> {
 	const sourceFiles = new Map<string, ts.SourceFile>();
-	for (const filePath of paths) {
-		const normalized = toPosixPath(path.resolve(filePath));
-		const content = await readFile(normalized);
-		sourceFiles.set(
-			normalized,
-			ts.createSourceFile(normalized, content, ts.ScriptTarget.Latest, true),
-		);
-	}
+	await Promise.all(
+		paths.map(async (filePath) => {
+			const normalized = toPosixPath(path.resolve(filePath));
+			const content = await readFile(normalized);
+			sourceFiles.set(
+				normalized,
+				ts.createSourceFile(normalized, content, ts.ScriptTarget.Latest, true),
+			);
+		}),
+	);
 	return sourceFiles;
 }
 
