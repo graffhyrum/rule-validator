@@ -5,9 +5,9 @@ import {
 	STATIC_CLASS_MESSAGE,
 	EXPECT_TYPEOF_MESSAGE,
 	TO_BE_INSTANCE_MESSAGE,
-	UNKNOWN_CAST_MESSAGE,
-	RAW_RESPONSE_MESSAGE,
-	RAW_LOCATOR_MESSAGE,
+} from "./messages-a.mjs";
+import { UNKNOWN_CAST_MESSAGE, RAW_RESPONSE_MESSAGE, RAW_LOCATOR_MESSAGE } from "./messages-b.mjs";
+import {
 	propertyName,
 	literalString,
 	findVariable,
@@ -15,10 +15,9 @@ import {
 	isExpectCall,
 	isTypeofUnary,
 	isInstanceMember,
-	collectSchemaStrings,
-	reportSchemaIssues,
-	isIdentifierNamed,
-} from "./internals.mjs";
+} from "./ast-helpers.mjs";
+import { isIdentifierNamed } from "./naming-helpers.mjs";
+import { collectSchemaStrings, reportSchemaIssues } from "./schema-helpers.mjs";
 
 export const coreRules = {
 	"no-wait-for-timeout": {

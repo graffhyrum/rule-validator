@@ -1,17 +1,14 @@
+import { GUARD_NAME, ASSERT_NAME, PREDICATE_OWNERS } from "./naming-helpers.mjs";
+import { propertyName, literalString } from "./ast-helpers.mjs";
 import {
 	REPLACEABLE_FS,
-	GUARD_NAME,
-	ASSERT_NAME,
-	PREDICATE_OWNERS,
-	propertyName,
-	literalString,
 	moduleKind,
 	requireSpecifier,
 	isRequireFs,
 	shouldSkipFsCall,
 	fsMessage,
 	resolveFsCall,
-} from "./internals.mjs";
+} from "./fs-helpers.mjs";
 
 export const advancedRules = {
 	"type-predicate-name": {
