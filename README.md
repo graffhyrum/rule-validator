@@ -13,11 +13,9 @@
 
 ## TL;DR
 
-**The problem.** You have project-specific prohibitions — patterns that should never appear in source — that a general-purpose linter does not know about, and you want them to fail a gate with stable, baseline-able output.
+**The problem.** You have project-specific prohibitions (patterns that should never appear in source) that a general-purpose linter does not know about, and you want them to fail a gate with stable, baseline-able output.
 
-**The solution.** `@graffhyrum/rule-validator` scans TS/JS files with both regex rules (`RULES` in [src/support/rules/rules.ts](src/support/rules/rules.ts)) and AST rules (`AST_RULES` in [src/rules/registry/all-rules.ts](src/rules/registry/all-rules.ts)), deduplicates the results ([src/scan/text/scan-dedup.ts](src/scan/text/scan-dedup.ts)), and assigns an exit code from the outcome.
-
-**Why use rule-validator?**
+**The solution.** `@graffhyrum/rule-validator` scans TS/JS files with both regex rules (`RULES` in [src/support/rules/rules.ts](src/support/rules/rules.ts)) and AST rules (`AST_RULES` in [src/rules/registry/all-rules.ts](src/rules/registry/all-rules.ts)), deduplicates the results ([src/scan/text/scan-dedup.ts](src/scan/text/scan-dedup.ts)), and maps the outcome to an exit code.
 
 | Feature               | What you get                                                                             |
 | --------------------- | ---------------------------------------------------------------------------------------- |
@@ -37,14 +35,14 @@ bun run src/cli/cli.ts --help
 bun run src/cli/cli.ts src/support/paths/exclude-patterns.ts
 ```
 
-`--help` exits 0. The file scan exits 0 and prints a pass line for 1 file. The rule count in that line is `RULES.length` — the AST rules still run even though the count names only the regex rules.
+`--help` exits 0. The file scan exits 0 and prints a pass line for 1 file. The rule count in that line is `RULES.length`; AST rules still run even though the count names only the regex rules.
 
 ```bash
-bun run validate                                   # full project scan
-bun run src/cli/cli.ts --files src/cli/cli.ts              # scoped run
-bun run src/cli/cli.ts --report json                   # structured report
-bun run src/cli/cli.ts --json                          # legacy scan JSON
-bun run src/cli/cli.ts --version                       # version from package.json
+bun run validate                               # full project scan
+bun run src/cli/cli.ts --files src/cli/cli.ts  # scoped run
+bun run src/cli/cli.ts --report json           # structured report
+bun run src/cli/cli.ts --json                  # legacy scan JSON
+bun run src/cli/cli.ts --version               # version from package.json
 ```
 
 With no baseline, warnings still exit 0 and errors exit 1 (`outcomeExitCode` in [src/scan/ast/run-frame.ts](src/scan/ast/run-frame.ts)). A usage error exits 2.
@@ -72,20 +70,19 @@ A clean file prints a pass line and exits 0. A file with errors exits 1.
 | Tool                 | Rule model                                      | Trade-off vs rule-validator                                                                                        |
 | -------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | ESLint / oxlint      | Large plugin ecosystems, configured per project | Broad style and correctness coverage; rule-validator is a small, purpose-built rule set with baseline-aware output |
-| `tsc`                | Type errors                                     | Complementary — type-correct code can still violate a project prohibition                                          |
+| `tsc`                | Type errors                                     | Complementary: type-correct code can still violate a project prohibition                                           |
 | `grep` / text search | Raw pattern matching                            | No AST awareness and no deduplication; rule-validator adds both plus exit codes and baselines                      |
 | `rule-validator`     | Regex + AST rules, deduplicated, baseline-able  | Narrow by design; it is a gate input, not a general linter                                                         |
 
 ## Installation
 
-From the `ts-quality` repository root:
+From the repository root:
 
 ```bash
 bun install
-cd packages/rule-validator
 ```
 
-The `bin` is `src/cli/cli.ts`. The package is published to npm as `@graffhyrum/rule-validator`; its license is MIT, and the text is [LICENSE](LICENSE). GitHub release tarballs remain available as an install option.
+The `bin` is `src/cli/cli.ts`. The package is published to npm as `@graffhyrum/rule-validator`; its license is MIT, and the text is [LICENSE](LICENSE). GitHub release tarballs are another install option.
 
 ## Quick start
 
@@ -98,7 +95,7 @@ The `bin` is `src/cli/cli.ts`. The package is published to npm as `@graffhyrum/r
 
 ## Common flags
 
-The pattern argument is a glob. These flags are on `rule-validator --help`:
+These flags are on `rule-validator --help`:
 
 | Flag                    | Effect                                                          |
 | ----------------------- | --------------------------------------------------------------- |
@@ -113,7 +110,7 @@ The pattern argument is a glob. These flags are on `rule-validator --help`:
 | `-V, --version`         | Print the version from `package.json`                           |
 | `-h, --help`            | Show the flags                                                  |
 
-`rule-validator doctor` is a separate command defined in [src/doctor/run/cli.ts](src/doctor/run/cli.ts). File-scoped flags are rejected with that command.
+`rule-validator doctor` is a separate command defined in [src/doctor/run/cli.ts](src/doctor/run/cli.ts). File-scoped flags are rejected by that command.
 
 ```text
 pattern | --files | --files-from ──► regex scan (RULES)  ─┐
@@ -170,7 +167,6 @@ With no baseline, warnings exit 0 and errors exit 1 (`outcomeExitCode`).
 
 ## Limitations
 
-- Published to the public npm registry as `@graffhyrum/rule-validator`.
 - Rules are project-specific; this is not a general-purpose linter with a plugin ecosystem.
 - The pass-line count refers to regex rules only, even though AST rules run.
 - A missing config file is fine, but invalid JSON fails the CLI with exit 1.
@@ -186,11 +182,11 @@ With no baseline, warnings exit 0 and errors exit 1 (`outcomeExitCode`).
 
 **Where does the config file live?** `rule-validator.config.json`, searched from the working directory up to the filesystem root. Missing is a no-op.
 
-**What does `doctor` do?** It is a separate diagnostics command defined in [src/doctor/run/cli.ts](src/doctor/run/cli.ts); file-scoped flags are rejected with it.
+**What does `doctor` do?** It is a separate diagnostics command defined in [src/doctor/run/cli.ts](src/doctor/run/cli.ts); file-scoped flags are rejected by it.
 
-**Why is the rule count smaller than I expected?** It is `RULES.length` — the regex rules. AST rules are additional and still execute.
+**Why is the rule count smaller than I expected?** It is `RULES.length`, which counts only the regex rules. AST rules are additional and still execute.
 
-## About Contributions
+## Contributing
 
 Issues and pull requests are welcome.
 
