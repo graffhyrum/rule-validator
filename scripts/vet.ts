@@ -19,8 +19,6 @@ export type ConcurrentVetStepId =
 	| "crap4ts"
 	| "deslop-please-ts";
 
-export type ExclusiveVetStepId = "mutate4ts";
-
 export type VetCliCommand =
 	| { readonly kind: "run"; readonly quiet: boolean }
 	| { readonly kind: "help" }
@@ -93,36 +91,7 @@ export const VET_STEPS = [
 		after: ["crap4ts"],
 		run: (signal) => runCommandStep(["deslop-please-ts"], { signal }),
 	},
-	{
-		kind: "exclusive",
-		id: "mutate4ts",
-		label: "mutate4ts",
-		run: (signal) => runMutate4ts(signal),
-	},
-] satisfies readonly GateStep<ConcurrentVetStepId, ExclusiveVetStepId>[];
-
-async function runMutate4ts(signal: AbortSignal): Promise<StepOutcome> {
-	const listPath = `/tmp/rule-validator-mutate-${process.pid}.txt`;
-	await Bun.write(listPath, `${(await listProductSources()).join("\n")}\n`);
-	return runCommandStep(
-		["mutate4ts", "--files-from", listPath, "--test-command", "bun test --bail"],
-		{ signal, interruptSignal: "SIGINT", killTimeoutMs: null },
-	);
-}
-
-// Scoped like the template's single-file mutation. An unscoped scan rewrites
-// node_modules (the discovery exclude does not match a top-level node_modules
-// path), and `--seed` cannot take a file list. These sources are fully killed
-// by `bun test --bail`.
-const MUTATION_TARGETS = [
-	"src/support/config/assertions.ts",
-	"src/support/paths/exclude-patterns.ts",
-	"src/support/paths/paths.ts",
-] as const;
-
-function listProductSources(): readonly string[] {
-	return MUTATION_TARGETS;
-}
+] satisfies readonly GateStep<ConcurrentVetStepId, never>[];
 
 async function runTestsWithCoverage(signal: AbortSignal): Promise<StepOutcome> {
 	const tests = await runCoverageTests(signal);

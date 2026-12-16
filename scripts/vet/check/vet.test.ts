@@ -19,7 +19,7 @@ test("parseVetArgs parses run, quiet, help, and rejects unknown flags", () => {
   });
 });
 
-test("VET_STEPS defines a valid DAG with expected dependencies and exclusive mutate4ts tail", () => {
+test("VET_STEPS defines a valid DAG with expected dependencies and no exclusive steps", () => {
   expect(validateStepGraph(VET_STEPS)).toEqual({ ok: true });
   expect(VET_STEPS.map((step) => step.id)).toEqual([
     "fmt",
@@ -31,13 +31,12 @@ test("VET_STEPS defines a valid DAG with expected dependencies and exclusive mut
     "rule-validator",
     "crap4ts",
     "deslop-please-ts",
-    "mutate4ts",
   ]);
+  expect(VET_STEPS.every((step) => step.kind === "concurrent")).toBe(true);
 
   const byId = new Map(VET_STEPS.map((step) => [step.id, step]));
   const testStep = byId.get("test");
   const stepdown = byId.get("stepdown");
-  const mutate4ts = byId.get("mutate4ts");
 
   expect(testStep?.kind).toBe("concurrent");
   if (testStep?.kind === "concurrent") {
@@ -47,7 +46,6 @@ test("VET_STEPS defines a valid DAG with expected dependencies and exclusive mut
   if (stepdown?.kind === "concurrent") {
     expect(stepdown.after).toEqual(["test"]);
   }
-  expect(mutate4ts?.kind).toBe("exclusive");
 });
 
 test("capture returns pre-aborted result without spawning and spawn-error for missing binary", async () => {

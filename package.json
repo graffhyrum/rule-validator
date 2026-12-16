@@ -61,7 +61,7 @@
 		"stepdown": "stepdown-rule \"src/**/*.ts\" \"scripts/**/*.ts\"",
 		"crap4ts": "bun scripts/vet/check/crap4ts.ts",
 		"deslop-please-ts": "deslop-please-ts",
-		"mutate4ts": "mutate4ts",
+		"mutate4ts": "bun scripts/vet/mutate.ts",
 		"fastvet": "bun scripts/vet.ts",
 		"vet": "bun scripts/vet.ts",
 		"prepare": "bun scripts/setup-hooks.ts",

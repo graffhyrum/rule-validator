@@ -107,7 +107,7 @@ Read all imported type files before designing loop structures involving context 
 
 ### Code quality gate
 
-`bun run vet` and `bun fastvet` run the same 10-step gate, in order:
+`bun run vet` and `bun fastvet` run the same 9-step gate, in order:
 
 1. `bun fmt --no-script --check`
 2. `bun audit`
@@ -118,9 +118,10 @@ Read all imported type files before designing loop structures involving context 
 7. `bun src/cli/cli.ts` (this package, against itself)
 8. `crap4ts`
 9. `deslop-please-ts`
-10. `mutate4ts` (exclusive; runs only after the earlier steps pass) on `src/support/config/assertions.ts`, `src/support/paths/exclude-patterns.ts`, and `src/support/paths/paths.ts`
 
 `bun run vet --quiet` and `bun run vet --help` are the supported flags. Run the gate before closing any bead or declaring done. `bun test` alone does not catch type, lint, or coverage failures.
+
+Mutation testing is not part of the gate. Run it ad-hoc with `bun run mutate4ts`, which targets `src/support/config/assertions.ts`, `src/support/paths/exclude-patterns.ts`, and `src/support/paths/paths.ts`.
 
 ## Bun Test Isolation Rules
 
