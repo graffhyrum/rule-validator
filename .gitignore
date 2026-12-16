@@ -58,3 +58,7 @@ telemetry-id
 dolt-monitor.pid.lock
 
 .mutate4ts-cache/
+
+# benchmark artifacts (regenerate with `bun benchmark/generate-corpus.ts`)
+benchmark/corpus/
+benchmark/results/

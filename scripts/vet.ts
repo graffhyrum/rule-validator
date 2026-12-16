@@ -75,7 +75,11 @@ export const VET_STEPS = [
 		id: "rule-validator",
 		label: "rule-validator",
 		after: ["stepdown"],
-		run: (signal) => runCommandStep(["bun", "src/cli/cli.ts"], { signal }),
+		run: (signal) =>
+			runCommandStep(
+				["bun", "lint", "--no-script", "--config", "lint/.oxlintrc.json", "--max-warnings=1000"],
+				{ signal },
+			),
 	},
 	{
 		kind: "concurrent",

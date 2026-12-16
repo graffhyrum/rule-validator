@@ -43,9 +43,9 @@ describe("createAnalyzer", () => {
 			excludePatterns: [],
 		});
 		expect(readAnalyzerContext(analyzer)[0].size).toBe(1);
-		const [filePath, sf] = [...readAnalyzerContext(analyzer)[0].entries()][0]!;
+		const [filePath, sf] = [...readAnalyzerContext(analyzer)[0].entries()][0] ?? [];
 		expect(filePath).toContain("known-bad.ts");
-		expect(sf.text.length).toBeGreaterThan(0);
+		expect(sf?.text.length).toBeGreaterThan(0);
 	});
 });
 

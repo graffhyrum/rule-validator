@@ -27,12 +27,8 @@ describe("AST_RULES registration guard", () => {
 			const rel = path.relative(import.meta.dir, path.resolve(file)).replaceAll("\\", "/");
 			const mod = await import(rel.startsWith(".") ? rel : `./${rel}`);
 			const exportedRules = Object.values(mod).filter(
-				(
-					v,
-				): v is {
-					name: string;
-				} => typeof v === "object" && v !== null && "name" in v && "visit" in v,
-			);
+				(v) => typeof v === "object" && v !== null && "name" in v && "visit" in v,
+			) as { name: string }[];
 			for (const rule of exportedRules) {
 				expect(
 					registeredNames.has(rule.name),

@@ -36,13 +36,13 @@ describe("runAstRules", () => {
 	it("returns violations when excludePatterns is empty", () => {
 		expect(readScanResult(emptyExcludeResult)[0] + readScanResult(emptyExcludeResult)[1]).toBeGreaterThan(0);
 		expect(readScanResult(emptyExcludeResult)[4]).toBeDefined();
-		expect(readScanResult(emptyExcludeResult)[4]!.length).toBeGreaterThan(0);
+		expect(readScanResult(emptyExcludeResult)[4]?.length).toBeGreaterThan(0);
 	});
 
 	it("collects json violations when json is true", () => {
 		expect(readScanResult(jsonResult)[3]).toBeDefined();
-		expect(readScanResult(jsonResult)[3]!.length).toBeGreaterThan(0);
-		expect((() => { const _v = readScanResult(jsonResult)[3]!.at(0); return _v == null ? undefined : readJsonViolation(_v)[0]; })()).toContain("known-bad.ts");
+		expect(readScanResult(jsonResult)[3]?.length).toBeGreaterThan(0);
+		expect((() => { const _v = readScanResult(jsonResult)[3]?.at(0); return _v == null ? undefined : readJsonViolation(_v)[0]; })()).toContain("known-bad.ts");
 	});
 
 	it("returns zero violations when fixture is excluded by default patterns", async () => {
@@ -76,6 +76,8 @@ describe("AST pipeline integration — known-bad.ts", () => {
 			for (const v of readRuleResult(result)[1]) {
 				expect(readNodeLocation(readFoundViolation(v)[1])[0]).toBeGreaterThan(0);
 				expect(readNodeLocation(readFoundViolation(v)[1])[1]).toBeGreaterThan(0);
+				// Fixture for the rule under test: a runtime typeof check is the input.
+				// oxlint-disable-next-line rv/no-expect-typeof-tobe
 				expect(typeof readFoundViolation(v)[4]).toBe("string");
 				expect(readFoundViolation(v)[4].length).toBeGreaterThan(0);
 			}

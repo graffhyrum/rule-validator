@@ -27,5 +27,5 @@
 		"noUnusedParameters": false,
 		"noPropertyAccessFromIndexSignature": false
 	},
-	"exclude": ["src/rules/__fixtures__/**"]
+	"exclude": ["src/rules/__fixtures__/**", "benchmark/corpus/**", "benchmark/results/**"]
 }

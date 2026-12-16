@@ -275,7 +275,7 @@ describe("printViolations", () => {
 
 		const lastCall = logSpy.mock.calls.at(-1);
 		expect(lastCall).toBeDefined();
-		expect(String(lastCall![0])).toBe("");
+		expect(String(lastCall?.[0])).toBe("");
 	});
 
 	it("should include warning-rule name for warning severity", () => {

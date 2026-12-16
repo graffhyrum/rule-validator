@@ -1,0 +1,27 @@
+{
+	"jsPlugins": ["./plugin.mjs"],
+	"plugins": ["typescript"],
+	"categories": {
+		"correctness": "off",
+		"suspicious": "off",
+		"pedantic": "off",
+		"perf": "off",
+		"style": "off",
+		"restriction": "off",
+		"nursery": "off"
+	},
+	"rules": {
+		"typescript/no-non-null-assertion": "error",
+		"rv/no-wait-for-timeout": "error",
+		"rv/template-literals-only": "error",
+		"rv/no-static-classes": "error",
+		"rv/no-expect-typeof-tobe": "error",
+		"rv/no-to-be-instance-of": "error",
+		"rv/no-unknown-as-cast": "error",
+		"rv/no-raw-response-in-elysia": "warn",
+		"rv/no-raw-locator-in-spec": "error",
+		"rv/arktype-schema-strings": "error",
+		"rv/type-predicate-name": "error",
+		"rv/prefer-bun-file-io": "warn"
+	}
+}

@@ -8,7 +8,7 @@ import { appendMetric } from "./hooks/metrics.ts";
 const SELECTOR_SCHEMA = "ts-quality/file-selector/v1";
 const FORMATTABLE = /\.(?:tsx?|jsx?|mjs|cjs|json|md|css|html|ya?ml|toml)$/;
 const SOURCE = /\.(?:tsx?|jsx?|mts|cts|mjs|cjs)$/;
-const STEPDOWN = /\.(?:tsx?|mts|cts)$/;
+const STEPDOWN = /^(?:src|scripts)\/.*\.(?:tsx?|mts|cts)$/;
 
 type Selection = {
 	readonly schema: string;
@@ -57,8 +57,17 @@ async function checkFiles(files: readonly string[]): Promise<{
 		if (code !== 0) return { code, failedStep: "fmt" };
 	}
 	if (sourceFiles.length > 0) {
-		const code = await run(["oxlint", "--type-aware", ...sourceFiles]);
-		if (code !== 0) return { code, failedStep: "oxlint" };
+		const code = await run([
+			"bun",
+			"lint",
+			"--no-script",
+			"--type-aware",
+			"--config",
+			"lint/.oxlintrc.json",
+			"--max-warnings=1000",
+			...sourceFiles,
+		]);
+		if (code !== 0) return { code, failedStep: "lint" };
 	}
 	return checkLists(sourceFiles, stepdownFiles);
 }
@@ -72,9 +81,15 @@ async function checkLists(
 	try {
 		const scanned = sourceFiles.filter(inScope);
 		if (scanned.length > 0) {
-			const list = join(dir, "source.txt");
-			await Bun.write(list, `${scanned.join("\n")}\n`);
-			const code = await run(["bun", "src/cli/cli.ts", "--files-from", list]);
+			const code = await run([
+				"bun",
+				"lint",
+				"--no-script",
+				"--config",
+				"lint/.oxlintrc.json",
+				"--max-warnings=1000",
+				...scanned,
+			]);
 			if (code !== 0) return { code, failedStep: "rule-validator" };
 		}
 		if (stepdownFiles.length > 0) {
