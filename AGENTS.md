@@ -115,7 +115,7 @@ Read all imported type files before designing loop structures involving context 
 4. `bun lint --type-aware --no-script`
 5. `AGENT=1 bun test --coverage` plus the coverage threshold
 6. `stepdown-rule` (check mode, not fix)
-7. `bun src/cli/cli.ts` (this package, against itself)
+7. `bun lint --no-script --config lint/.oxlintrc.json` (this package, against itself)
 8. `crap4ts`
 9. `deslop-please-ts`
 

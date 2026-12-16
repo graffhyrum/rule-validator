@@ -33,7 +33,7 @@ test("an under-covered source fails and a fixture is not gated", () => {
   const lcov = lcovRecord("lint/other.mjs", 2, 1, 4, 4);
   const failures = evaluateCoverage(lcov, [
     "lint/other.mjs",
-    "src/rules/__fixtures__/sample.ts",
+    "benchmark/corpus/sample.ts",
   ]);
   expect(failures).toEqual([
     "lint/other.mjs: 50.0% functions (threshold 90%), 100.0% lines (threshold 60%)",
@@ -44,14 +44,14 @@ test("excludes *.test.ts and fixtures from missing and threshold checks", () => 
   const lcov = [
     lcovRecord("lint/plugin.mjs", 1, 1, 4, 4),
     lcovRecord("src/index.test.ts", 2, 0, 10, 0),
-    lcovRecord("src/rules/__fixtures__/sample.ts", 3, 0, 12, 0),
+    lcovRecord("benchmark/corpus/sample.ts", 3, 0, 12, 0),
   ].join("\n");
 
   const failures = evaluateCoverage(lcov, [
     "lint/plugin.mjs",
     "src/index.test.ts",
     "config.test.ts",
-    "src/rules/__fixtures__/sample.ts",
+    "benchmark/corpus/sample.ts",
   ]);
   expect(failures).toEqual([]);
 });
@@ -74,7 +74,7 @@ test("fails when line coverage is below threshold", () => {
 
 test("fails when no eligible source files exist", () => {
   const failures = evaluateCoverage("", [
-    "src/rules/__fixtures__/sample.ts",
+    "benchmark/corpus/sample.ts",
     "src/index.test.ts",
   ]);
   expect(failures).toEqual(["no eligible source files"]);
