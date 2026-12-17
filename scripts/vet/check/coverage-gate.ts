@@ -18,8 +18,8 @@ export type CommandSpec = {
 
 export const COVERAGE_TARGET: CoverageTarget = {
 	lcovPath: "coverage/lcov.info",
-	sourceGlob: "lint/*.mjs",
-	excludePatterns: ["**/*.test.ts", "**/__fixtures__/**"],
+	sourceGlob: "lint/*.ts",
+	excludePatterns: ["**/*.test.ts", "**/*.d.ts", "**/__fixtures__/**"],
 	extraFiles: [],
 };
 
