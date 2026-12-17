@@ -24,7 +24,7 @@ const RULE_IDS = [
 	"prefer-bun-file-io",
 	"template-literals-only",
 	"type-predicate-name",
-].sort();
+].sort((a, b) => a.localeCompare(b));
 
 function render(id: string, body: (tag: string) => string[], tag: string): string {
 	const lines = [`// rule-validator benchmark corpus unit ${tag} (${id})`, ...body(tag)];
