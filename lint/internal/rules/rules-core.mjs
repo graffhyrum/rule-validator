@@ -5,8 +5,12 @@ import {
 	STATIC_CLASS_MESSAGE,
 	EXPECT_TYPEOF_MESSAGE,
 	TO_BE_INSTANCE_MESSAGE,
-} from "./messages-a.mjs";
-import { UNKNOWN_CAST_MESSAGE, RAW_RESPONSE_MESSAGE, RAW_LOCATOR_MESSAGE } from "./messages-b.mjs";
+} from "../helpers/messages-a.mjs";
+import {
+	UNKNOWN_CAST_MESSAGE,
+	RAW_RESPONSE_MESSAGE,
+	RAW_LOCATOR_MESSAGE,
+} from "../helpers/messages-b.mjs";
 import {
 	propertyName,
 	literalString,
@@ -15,9 +19,9 @@ import {
 	isExpectCall,
 	isTypeofUnary,
 	isInstanceMember,
-} from "./ast-helpers.mjs";
-import { isIdentifierNamed } from "./naming-helpers.mjs";
-import { collectSchemaStrings, reportSchemaIssues } from "./schema-helpers.mjs";
+} from "../helpers/ast-helpers.mjs";
+import { isIdentifierNamed } from "../helpers/naming-helpers.mjs";
+import { collectSchemaStrings, reportSchemaIssues } from "../helpers/schema-helpers.mjs";
 
 export const coreRules = {
 	"no-wait-for-timeout": {
