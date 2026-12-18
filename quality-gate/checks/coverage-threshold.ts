@@ -1,21 +1,14 @@
 import { checkCoverageThreshold, runCoverageTests } from "./coverage-gate.ts";
-import { exitWith, planStepExit } from "../policy/exit-status.ts";
-import { readStepOutcome } from "../policy/step/step-result-view.ts";
+import { runThenCheck } from "../use-cases/run-then-check.ts";
 
 if (import.meta.main) {
 	await main();
 }
 
 async function main() {
-	const testOutcome = await runCoverageTests();
-
-	if (readStepOutcome(testOutcome).kind !== "passed") {
-		exitWith(planStepExit(testOutcome, "coverage: test"));
-	}
-
-	const thresholdOutcome = await checkCoverageThreshold();
-
-	if (readStepOutcome(thresholdOutcome).kind !== "passed") {
-		exitWith(planStepExit(thresholdOutcome));
-	}
+	await runThenCheck({
+		run: runCoverageTests,
+		check: checkCoverageThreshold,
+		runLabel: "coverage: test",
+	}).execute();
 }
