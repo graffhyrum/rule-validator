@@ -25,17 +25,25 @@ export function startStreamCapture(
 				const timer = setTimeout(() => {
 					if (settled) return;
 					settled = true;
-					reader.cancel().catch(() => undefined);
-					resolve({ ok: true, text: parts.join("") });
+					reader.cancel().then(
+						() => resolve({ ok: true, text: parts.join("") }),
+						(error: unknown) => resolve({ ok: false, text: parts.join(""), error }),
+					);
 				}, timeoutMs);
-				finished
-					.then((result) => {
+				finished.then(
+					(result) => {
 						if (settled) return;
 						settled = true;
 						clearTimeout(timer);
 						resolve(result);
-					})
-					.catch(() => undefined);
+					},
+					(error: unknown) => {
+						if (settled) return;
+						settled = true;
+						clearTimeout(timer);
+						resolve({ ok: false, text: parts.join(""), error });
+					},
+				);
 			});
 		},
 	};

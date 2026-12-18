@@ -1,6 +1,6 @@
 {
 	"extends": [
-		// "./node_modules/@interfere/landmines/configs/correctness.json",
+		"./node_modules/@interfere/landmines/configs/correctness.json",
 		// "./node_modules/@interfere/landmines/configs/suspicious.json",
 		// "./node_modules/@interfere/landmines/configs/restriction.json",
 		// "./node_modules/@interfere/landmines/configs/style.json",
@@ -18,7 +18,7 @@
 		"yoda": "error",
 		"typescript/prefer-for-of": "error",
 		"typescript/no-explicit-any": "warn",
-		"no-var": "error"
+		"no-var": "error",
 	},
 	"ignorePatterns": [
 		"node_modules",
@@ -29,6 +29,6 @@
 		"**/*.test.ts",
 		"fixtures",
 		"**/__fixtures__",
-		".mcp_data"
-	]
+		".mcp_data",
+	],
 }
