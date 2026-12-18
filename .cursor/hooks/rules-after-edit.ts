@@ -6,22 +6,28 @@ type HookInput = {
 };
 
 const payload = JSON.parse(await Bun.stdin.text()) as HookInput;
+
 const absolute = payload.tool_input?.file_path ?? payload.file_path;
+
 if (absolute === undefined) {
 	process.stdout.write("{}\n");
 } else {
 	const file = relative(process.cwd(), absolute).replaceAll("\\", "/");
 	const isSource = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(file);
 	const isGenerated = file.startsWith("benchmark/corpus/") || file.startsWith("node_modules/");
+
 	if (!isSource || file.startsWith("..") || isGenerated) {
 		process.stdout.write("{}\n");
 	} else {
 		const config = resolve("lint/.oxlintrc.json");
+
 		const run = Bun.spawnSync(
 			["bun", "lint", "--no-script", "--config", config, "--format", "json", file],
 			{ stdout: "pipe", stderr: "pipe" },
 		);
+
 		let context = "";
+
 		if (run.exitCode === 0 || run.exitCode === 1) {
 			const report = JSON.parse(new TextDecoder().decode(run.stdout)) as {
 				diagnostics: Array<{
@@ -30,14 +36,18 @@ if (absolute === undefined) {
 					labels: Array<{ span: { line: number } }>;
 				}>;
 			};
+
 			if (report.diagnostics.length > 0) {
 				const lines = report.diagnostics.map((diagnostic) => {
 					const line = diagnostic.labels[0]?.span.line ?? 0;
+
 					return `line ${line}: ${diagnostic.code} ${diagnostic.message}`;
 				});
+
 				context = `Quality rules found ${lines.length} issue(s) in ${file}:\n${lines.join("\n")}`;
 			}
 		}
+
 		process.stdout.write(
 			`${JSON.stringify(context === "" ? {} : { additional_context: context })}\n`,
 		);

@@ -47,116 +47,143 @@ const sourceMatcher = new Bun.Glob(COVERAGE_TARGET.sourceGlob);
 const excludeMatchers = COVERAGE_TARGET.excludePatterns.map((pattern) => new Bun.Glob(pattern));
 const extraGatedFiles: ReadonlySet<string> = new Set(COVERAGE_TARGET.extraFiles);
 
-export async function runCoverageTests(signal?: AbortSignal): Promise<StepOutcome> {
+export async function runCoverageTests(signal?: AbortSignal) {
 	return runCommandStep(COVERAGE_TEST_COMMAND.argv, {
 		env: COVERAGE_TEST_COMMAND.env,
 		signal,
 	});
 }
 
-export async function runCrap4ts(signal?: AbortSignal): Promise<StepOutcome> {
+export async function runCrap4ts(signal?: AbortSignal) {
 	return runCommandStep(CRAP4TS_COMMAND.argv, { signal });
 }
 
-export async function checkCoverageThreshold(signal?: AbortSignal): Promise<StepOutcome> {
+export async function checkCoverageThreshold(signal?: AbortSignal) {
 	if (signal?.aborted) {
-		return { kind: "cancelled", stdout: "", stderr: "" };
+		return { kind: "cancelled", stdout: "", stderr: "" } satisfies StepOutcome;
 	}
+
 	const lcovFile = Bun.file(COVERAGE_TARGET.lcovPath);
+
 	if (!(await lcovFile.exists())) {
 		return {
 			kind: "failed",
 			exitCode: 1,
 			stdout: "",
 			stderr: `coverage threshold failed: ${COVERAGE_TARGET.lcovPath} is missing\n`,
-		};
+		} satisfies StepOutcome;
 	}
+
 	const lcovText = await lcovFile.text();
+
 	if (signal?.aborted) {
-		return { kind: "cancelled", stdout: "", stderr: "" };
+		return { kind: "cancelled", stdout: "", stderr: "" } satisfies StepOutcome;
 	}
+
 	const sources = await listEligibleSources();
+
 	if (signal?.aborted) {
-		return { kind: "cancelled", stdout: "", stderr: "" };
+		return { kind: "cancelled", stdout: "", stderr: "" } satisfies StepOutcome;
 	}
+
 	const failures = evaluateCoverage(lcovText, sources);
+
 	if (failures.length === 0) {
-		return { kind: "passed" };
+		return { kind: "passed" } satisfies StepOutcome;
 	}
+
 	return {
 		kind: "failed",
 		exitCode: 1,
 		stdout: "",
 		stderr: `coverage threshold failed\n${failures.join("\n")}\n`,
-	};
+	} satisfies StepOutcome;
 }
 
-async function listEligibleSources(): Promise<readonly string[]> {
+async function listEligibleSources() {
 	const found: string[] = [];
+
 	for await (const file of sourceMatcher.scan(".")) {
 		const path = normalizePath(file);
+
 		if (!isGatedFile(path)) continue;
+
 		found.push(path);
 	}
+
 	await Promise.all(
 		[...extraGatedFiles].map(async (extra) => {
 			if (await Bun.file(extra).exists()) found.push(extra);
 		}),
 	);
+
 	return found;
 }
 
-export function evaluateCoverage(lcovText: string, sources: readonly string[]): string[] {
+export function evaluateCoverage(lcovText: string, sources: readonly string[]) {
 	const gatedSources = sources.map(normalizePath).filter(isGatedFile);
+
 	if (gatedSources.length === 0) return ["no eligible source files"];
+
 	const records = parseLcov(lcovText);
 	const missing = missingRecords(records, gatedSources);
+
 	const low = records
 		.filter((file) => isGatedFile(normalizePath(file.path)))
 		.flatMap(failureForFile);
+
 	return [...missing, ...low];
 }
 
-function isGatedFile(file: string): boolean {
+function isGatedFile(file: string) {
 	const path = normalizePath(file);
+
 	if (excludeMatchers.some((matcher) => matcher.match(path))) return false;
+
 	if (extraGatedFiles.has(path)) return true;
+
 	return sourceMatcher.match(path);
 }
 
-function missingRecords(files: readonly FileCoverage[], sources: readonly string[]): string[] {
+function missingRecords(files: readonly FileCoverage[], sources: readonly string[]) {
 	const covered = coveredPaths(files);
+
 	return sources.filter((source) => !covered.has(source)).map(missingMessage);
 }
 
-function coveredPaths(files: readonly FileCoverage[]): ReadonlySet<string> {
+function coveredPaths(files: readonly FileCoverage[]) {
 	return new Set(files.map((file) => normalizePath(file.path)));
 }
 
-function missingMessage(source: string): string {
+function missingMessage(source: string) {
 	return `${source}: no coverage record`;
 }
 
-function failureForFile(file: FileCoverage): string[] {
+function failureForFile(file: FileCoverage) {
 	const path = normalizePath(file.path);
 	const functions = percent(file.functionsHit, file.functionsFound);
 	const lines = percent(file.linesHit, file.linesFound);
+
 	if (functions >= FUNCTION_THRESHOLD && lines >= LINE_THRESHOLD) return [];
+
 	return [
 		`${path}: ${functions.toFixed(1)}% functions (threshold ${FUNCTION_THRESHOLD}%), ${lines.toFixed(1)}% lines (threshold ${LINE_THRESHOLD}%)`,
 	];
 }
 
-function normalizePath(file: string): string {
+function normalizePath(file: string) {
 	const slash = file.replaceAll("\\", "/");
 	const cwd = `${process.cwd().replaceAll("\\", "/")}/`;
 	const relative = slash.startsWith(cwd) ? slash.slice(cwd.length) : slash;
+
 	if (relative.startsWith("./")) return relative.slice(2);
+
 	return relative;
 }
 
-function percent(hit: number, found: number): number {
+function percent(hit: number, found: number) {
 	if (found === 0) return 100;
+
 	return (hit / found) * 100;
 }
 
@@ -168,13 +195,15 @@ type FileCoverage = {
 	readonly linesHit: number;
 };
 
-function parseLcov(text: string): readonly FileCoverage[] {
+function parseLcov(text: string) {
 	return text.split("end_of_record").flatMap(parseRecord);
 }
 
-function parseRecord(record: string): readonly FileCoverage[] {
+function parseRecord(record: string) {
 	const path = readField(record, "SF:");
+
 	if (path === undefined) return [];
+
 	return [
 		{
 			path,
@@ -186,17 +215,22 @@ function parseRecord(record: string): readonly FileCoverage[] {
 	];
 }
 
-function readCount(record: string, prefix: string): number {
+function readCount(record: string, prefix: string) {
 	const raw = readField(record, prefix);
+
 	if (raw === undefined) return 0;
+
 	const value = Number.parseInt(raw, 10);
+
 	if (Number.isNaN(value)) return 0;
+
 	return value;
 }
 
-function readField(record: string, prefix: string): string | undefined {
+function readField(record: string, prefix: string) {
 	for (const line of record.split("\n")) {
 		if (line.startsWith(prefix)) return line.slice(prefix.length).trim();
 	}
+
 	return undefined;
 }

@@ -73,9 +73,12 @@ export type PlanValidationResult =
 
 export function validateStepGraph<TConcurrentId extends string, TExclusiveId extends string>(
 	steps: readonly GateStep<TConcurrentId, TExclusiveId>[],
-): PlanValidationResult {
+) {
 	if (steps.length === 0) {
-		return { ok: false, error: "gate plan must contain at least one step" };
+		return {
+			ok: false,
+			error: "gate plan must contain at least one step",
+		} satisfies PlanValidationResult;
 	}
 
 	const seenIds = new Set<string>();
@@ -84,78 +87,100 @@ export function validateStepGraph<TConcurrentId extends string, TExclusiveId ext
 
 	for (const step of steps) {
 		if (step.id.length === 0) {
-			return { ok: false, error: "step id must not be empty" };
+			return { ok: false, error: "step id must not be empty" } satisfies PlanValidationResult;
 		}
+
 		if (seenIds.has(step.id)) {
-			return { ok: false, error: `duplicate step id "${step.id}"` };
+			return { ok: false, error: `duplicate step id "${step.id}"` } satisfies PlanValidationResult;
 		}
+
 		seenIds.add(step.id);
+
 		if (step.kind === "concurrent") {
 			concurrentIds.add(step.id);
+
 			concurrentSteps.push(step);
 		}
 	}
 
 	const depError = validateDependencies(concurrentSteps, concurrentIds);
+
 	if (depError !== undefined) {
-		return { ok: false, error: depError };
+		return { ok: false, error: depError } satisfies PlanValidationResult;
 	}
 
 	if (hasDependencyCycle(concurrentSteps)) {
-		return { ok: false, error: "cycle detected in step dependencies" };
+		return {
+			ok: false,
+			error: "cycle detected in step dependencies",
+		} satisfies PlanValidationResult;
 	}
 
-	return { ok: true };
+	return { ok: true } satisfies PlanValidationResult;
 }
 
 function validateDependencies<TConcurrentId extends string>(
 	concurrentSteps: readonly ConcurrentStep<TConcurrentId>[],
 	concurrentIds: ReadonlySet<string>,
-): string | undefined {
+) {
 	for (const step of concurrentSteps) {
 		for (const dep of step.after) {
 			if (dep === step.id) {
 				return `step "${step.id}" cannot depend on itself`;
 			}
+
 			if (!concurrentIds.has(dep)) {
 				return `concurrent step "${step.id}" depends on unknown or non-concurrent step "${dep}"`;
 			}
 		}
 	}
+
 	return undefined;
 }
 
 function hasDependencyCycle<TConcurrentId extends string>(
 	concurrentSteps: readonly ConcurrentStep<TConcurrentId>[],
-): boolean {
+) {
 	const inDegree = new Map<string, number>();
 	const dependents = new Map<string, string[]>();
 
 	for (const step of concurrentSteps) {
 		const uniqueDeps = new Set<string>(step.after);
+
 		inDegree.set(step.id, uniqueDeps.size);
+
 		for (const dep of uniqueDeps) {
 			const list = dependents.get(dep) ?? [];
+
 			list.push(step.id);
+
 			dependents.set(dep, list);
 		}
 	}
 
 	const queue: string[] = [];
+
 	for (const [id, degree] of inDegree) {
 		if (degree === 0) queue.push(id);
 	}
 
 	let visited = 0;
 	let head = 0;
+
 	while (head < queue.length) {
 		const current = queue[head];
+
 		head += 1;
+
 		if (current === undefined) continue;
+
 		visited += 1;
+
 		for (const nextId of dependents.get(current) ?? []) {
 			const nextDegree = (inDegree.get(nextId) ?? 0) - 1;
+
 			inDegree.set(nextId, nextDegree);
+
 			if (nextDegree === 0) queue.push(nextId);
 		}
 	}

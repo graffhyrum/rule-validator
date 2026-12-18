@@ -93,9 +93,11 @@ export const VET_STEPS = [
 	},
 ] satisfies readonly GateStep<ConcurrentVetStepId, never>[];
 
-async function runTestsWithCoverage(signal: AbortSignal): Promise<StepOutcome> {
-	const tests = await runCoverageTests(signal);
+async function runTestsWithCoverage(signal: AbortSignal) {
+	const tests: StepOutcome = await runCoverageTests(signal);
+
 	if (readStepOutcomeU0(tests)[0] !== "passed") return tests;
+
 	return checkCoverageThreshold(signal);
 }
 
@@ -103,16 +105,21 @@ if (import.meta.main) {
 	await main();
 }
 
-async function main(): Promise<void> {
+async function main() {
 	const command = parseVetArgs(process.argv.slice(2));
+
 	switch (command.kind) {
 		case "help":
 			process.stdout.write(VET_USAGE);
+
 			process.exitCode = EXIT_CODES.ok;
+
 			return;
 		case "error":
 			process.stderr.write(`${command.message}\n${VET_USAGE}`);
+
 			process.exitCode = EXIT_CODES.invalidPlan;
+
 			return;
 		case "run": {
 			const reporter = createReporter({
@@ -121,6 +128,7 @@ async function main(): Promise<void> {
 				stdout: process.stdout,
 				env: process.env,
 			});
+
 			const controller = new AbortController();
 			const signalGuard = attachOsSignals(controller);
 
@@ -129,11 +137,14 @@ async function main(): Promise<void> {
 					signal: controller.signal,
 					onEvent: readReporter(reporter)[0],
 				});
+
 				process.exitCode = signalGuard.terminationCode() ?? readGateOutcomeU0(outcome)[1];
 			} finally {
 				signalGuard.detach();
+
 				readReporter(reporter)[1]();
 			}
+
 			return;
 		}
 		default:
@@ -141,39 +152,48 @@ async function main(): Promise<void> {
 	}
 }
 
-export function parseVetArgs(argv: readonly string[]): VetCliCommand {
+export function parseVetArgs(argv: readonly string[]) {
 	let quiet = false;
+
 	for (const arg of argv) {
 		if (arg === "--help" || arg === "-h") {
-			return { kind: "help" };
+			return { kind: "help" } satisfies VetCliCommand;
 		}
+
 		if (arg === "--quiet" || arg === "-q") {
 			quiet = true;
+
 			continue;
 		}
-		return { kind: "error", message: `unknown argument: ${arg}` };
+
+		return { kind: "error", message: `unknown argument: ${arg}` } satisfies VetCliCommand;
 	}
-	return { kind: "run", quiet };
+
+	return { kind: "run", quiet } satisfies VetCliCommand;
 }
 
-function attachOsSignals(controller: AbortController): {
-	readonly detach: () => void;
-	readonly terminationCode: () => number | undefined;
-} {
+function attachOsSignals(controller: AbortController) {
 	let code: number | undefined;
+
 	const handleSignal = (exitCode: number) => () => {
 		if (code !== undefined) return;
+
 		code = exitCode;
+
 		controller.abort();
 	};
+
 	const onSigint = handleSignal(signalExitCode("SIGINT"));
 	const onSigterm = handleSignal(signalExitCode("SIGTERM"));
+
 	process.on("SIGINT", onSigint);
+
 	process.on("SIGTERM", onSigterm);
 
 	return {
 		detach: () => {
 			process.off("SIGINT", onSigint);
+
 			process.off("SIGTERM", onSigterm);
 		},
 		terminationCode: () => code,
