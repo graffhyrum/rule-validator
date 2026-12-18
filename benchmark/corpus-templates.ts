@@ -1,4 +1,3 @@
-/** Corpus templates for the rule-pack admission fixtures. */
 interface Template {
 	readonly id: string;
 	readonly body: (tag: string) => string[];
@@ -281,10 +280,10 @@ const TEMPLATES: readonly Template[] = [
 	},
 ];
 
-export function mapTemplates<T>(select: (id: string, body: (tag: string) => string[]) => T): T[] {
+export function mapTemplates<T>(select: (id: string, body: (tag: string) => string[]) => T) {
 	return TEMPLATES.map((template) => select(template.id, template.body));
 }
 
-export function templateCount(): number {
+export function templateCount() {
 	return TEMPLATES.length;
 }

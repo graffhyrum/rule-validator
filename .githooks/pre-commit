@@ -1,4 +1,4 @@
 #!/usr/bin/env bun
-import { main } from "../scripts/pre-commit.ts";
+import { main } from "../quality-gate/use-cases/validate-staged.ts";
 
 process.exit(await main());

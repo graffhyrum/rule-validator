@@ -1,5 +1,17 @@
 # @graffhyrum/rule-validator
 
+## 2.1.0
+
+### Minor Changes
+
+- d9d2ab9: The local oxlint rule pack now builds on typed AST and rule contracts derived from oxlint's plugin runtime.
+- 565a91e: Port the oxlint rule pack to TypeScript so its rules are typechecked and covered by the quality gate.
+
+### Patch Changes
+
+- 7ffdcb1: Upgrade minimatch to 11.0.15.
+- 16d8abc: Sort benchmark corpus rule IDs deterministically across locales.
+
 ## 2.0.0
 
 ### Major Changes

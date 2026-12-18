@@ -199,9 +199,9 @@ All tools support `--help`.
 
 ### Git hooks
 
-`bun install` runs `scripts/setup-hooks.ts`, which points `core.hooksPath` at `.githooks/` when `.git` is present and exits 0 when it is not. The hook files are Bun entry points:
+`bun install` runs `git-hooks/setup-hooks.ts`, which points `core.hooksPath` at `.githooks/` when `.git` is present and exits 0 when it is not. The hook files are Bun entry points:
 
-- `.githooks/pre-commit` runs `scripts/pre-commit.ts`. A partially staged path (`git status --porcelain=v1` with both columns dirty) fails before any check. Otherwise the script asks `@graffhyrum/file-selector` for the staged paths (`--staged --format json`) and, when the selection is non-empty, checks `bun fmt --check`, `bun lint --type-aware --config lint/.oxlintrc.json`, and `stepdown-rule analyze --files-from` on those paths. An empty selection exits 0. An empty `--files-from` is never passed, because that would scan the whole tree. Every run appends `{ timestamp, hook, durationMs, fileCount, exitCode, failedStep }` to gitignored `.vet-metrics.jsonl`.
+- `.githooks/pre-commit` runs `quality-gate/use-cases/validate-staged.ts`. A partially staged path (`git status --porcelain=v1` with both columns dirty) fails before any check. Otherwise the script asks `@graffhyrum/file-selector` for the staged paths (`--staged --format json`) and, when the selection is non-empty, checks `bun fmt --check`, `bun lint --type-aware --config lint/.oxlintrc.json`, and `stepdown-rule analyze --files-from` on those paths. An empty selection exits 0. An empty `--files-from` is never passed, because that would scan the whole tree. Every run appends `{ timestamp, hook, durationMs, fileCount, exitCode, failedStep }` to gitignored `.vet-metrics.jsonl`.
 - `.githooks/pre-push` and `.githooks/pre-merge-commit` run `bun run vet` on every branch and append `{ timestamp, hook, durationMs, exitCode }` to `.vet-metrics.jsonl`.
 
 `.cursor/hooks.json` runs `bun run vet --quiet` on the agent stop hook. There is no pull-request CI workflow. `publish.yml` publishes on `v*` tags.

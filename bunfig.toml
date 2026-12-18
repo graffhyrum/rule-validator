@@ -4,7 +4,8 @@ coverageSkipTestFiles = true
 coveragePathIgnorePatterns = [
 	"**/*.test.ts",
 	"**/*.spec.ts",
-	"scripts/**",
+	"quality-gate/**",
+	"git-hooks/**",
 	"node_modules/**",
 	"dist/**",
 	"**/__fixtures__/**",

@@ -1,6 +1,12 @@
 import { describe, it } from "bun:test";
 import { RuleTester } from "oxlint/plugins-dev";
-import plugin from "./plugin.mjs";
+import plugin, { type RuleName } from "./plugin.ts";
+
+interface TestCase {
+	readonly rule: RuleName;
+	readonly valid: string;
+	readonly invalid: string;
+}
 
 RuleTester.describe = describe;
 const runTest = (name: string, testFn: () => void): void => {
@@ -18,7 +24,7 @@ const cases = [
 	},
 	{
 		rule: "template-literals-only",
-		invalid: 'const label = "id" + value;',
+		invalid: "const label = \"id\" + value;",
 		valid: "const total = left + right;",
 	},
 	{
@@ -28,8 +34,8 @@ const cases = [
 	},
 	{
 		rule: "no-expect-typeof-tobe",
-		invalid: 'expect(typeof value).toBe("string");',
-		valid: 'expect(value).toBe("ok");',
+		invalid: "expect(typeof value).toBe(\"string\");",
+		valid: "expect(value).toBe(\"ok\");",
 	},
 	{
 		rule: "no-to-be-instance-of",
@@ -43,18 +49,18 @@ const cases = [
 	},
 	{
 		rule: "no-raw-response-in-elysia",
-		invalid: 'import { Elysia } from "elysia";\nnew Response("raw");',
-		valid: 'import { Elysia } from "elysia";\nnew Response(proc.stdout).text();',
+		invalid: "import { Elysia } from \"elysia\";\nnew Response(\"raw\");",
+		valid: "import { Elysia } from \"elysia\";\nnew Response(proc.stdout).text();",
 	},
 	{
 		rule: "no-raw-locator-in-spec",
-		invalid: 'test.describe("spec", () => { page.locator("#raw").click(); });',
-		valid: 'const raw = page.locator("#raw");',
+		invalid: "test.describe(\"spec\", () => { page.locator(\"#raw\").click(); });",
+		valid: "const raw = page.locator(\"#raw\");",
 	},
 	{
 		rule: "arktype-schema-strings",
-		invalid: 'import { type } from "arktype";\nconst bad = type("string.min(5).email");',
-		valid: 'import { type } from "arktype";\nconst good = type("string.email >= 5");',
+		invalid: "import { type } from \"arktype\";\nconst bad = type(\"string.min(5).email\");",
+		valid: "import { type } from \"arktype\";\nconst good = type(\"string.email >= 5\");",
 	},
 	{
 		rule: "type-predicate-name",
@@ -63,47 +69,47 @@ const cases = [
 	},
 	{
 		rule: "prefer-bun-file-io",
-		invalid: 'import { readFileSync } from "node:fs";\nconst text = readFileSync("path");',
-		valid: 'const text = await Bun.file("path").text();',
+		invalid: "import { readFileSync } from \"node:fs\";\nconst text = readFileSync(\"path\");",
+		valid: "const text = await Bun.file(\"path\").text();",
 	},
-] as const;
+] as const satisfies readonly TestCase[];
 
 const bindingCases = [
 	{
 		rule: "arktype-schema-strings",
 		invalid:
-			'import { type } from "arktype";\nconst schema = type({ raw: "instanceof Date" });',
-		valid: 'import { type } from "arktype";\nconst schema = type({ raw: "Date" });',
+			"import { type } from \"arktype\";\nconst schema = type({ raw: \"instanceof Date\" });",
+		valid: "import { type } from \"arktype\";\nconst schema = type({ raw: \"Date\" });",
 	},
 	{
 		rule: "prefer-bun-file-io",
-		invalid: 'const { readFileSync: rf } = require("node:fs");\nrf("path");',
-		valid: 'import * as fs from "node:fs";\nawait Bun.file("path").text(); void fs;',
+		invalid: "const { readFileSync: rf } = require(\"node:fs\");\nrf(\"path\");",
+		valid: "import * as fs from \"node:fs\";\nawait Bun.file(\"path\").text(); void fs;",
 	},
 	{
 		rule: "prefer-bun-file-io",
-		invalid: 'import * as fs from "fs";\nfs.existsSync("path");',
-		valid: 'import fs = require("fs");\nawait Bun.file("path").text(); void fs;',
+		invalid: "import * as fs from \"fs\";\nfs.existsSync(\"path\");",
+		valid: "import fs = require(\"fs\");\nawait Bun.file(\"path\").text(); void fs;",
 	},
 	{
 		rule: "prefer-bun-file-io",
-		invalid: 'import { writeFileSync } from "node:fs";\nwriteFileSync("path", "data");',
-		valid: 'import { writeFileSync } from "node:fs";\nwriteFileSync("path", "data", { flag: "ax" });',
+		invalid: "import { writeFileSync } from \"node:fs\";\nwriteFileSync(\"path\", \"data\");",
+		valid: "import { writeFileSync } from \"node:fs\";\nwriteFileSync(\"path\", \"data\", { flag: \"ax\" });",
 	},
 	{
 		rule: "prefer-bun-file-io",
-		invalid: 'import { copyFile } from "node:fs";\ncopyFile("a", "b");',
-		valid: 'import { copyFile } from "node:fs";\ncopyFile("a", "b", 1);',
+		invalid: "import { copyFile } from \"node:fs\";\ncopyFile(\"a\", \"b\");",
+		valid: "import { copyFile } from \"node:fs\";\ncopyFile(\"a\", \"b\", 1);",
 	},
 	{
 		rule: "prefer-bun-file-io",
-		invalid: 'import { readFileSync } from "node:fs";\nreadFileSync("path");',
-		valid: 'import { readFileSync } from "node:fs";\nreadFileSync("path", { encoding: "base64" });',
+		invalid: "import { readFileSync } from \"node:fs\";\nreadFileSync(\"path\");",
+		valid: "import { readFileSync } from \"node:fs\";\nreadFileSync(\"path\", { encoding: \"base64\" });",
 	},
-] as const;
+] as const satisfies readonly TestCase[];
 
 for (const testCase of [...cases, ...bindingCases]) {
-	tester.run(testCase.rule, plugin.rules[testCase.rule] as Parameters<typeof tester.run>[1], {
+	tester.run(testCase.rule, plugin.rules[testCase.rule], {
 		valid: [testCase.valid],
 		invalid: [{ code: testCase.invalid, errors: 1 }],
 	});
