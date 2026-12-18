@@ -60,24 +60,3 @@ export function readStepRowStateI1<T>(value: T) {
 		typeof view.durationMs,
 	];
 }
-
-export function writeStepRowStateI1Status<T>(
-	value: T,
-	next: T extends { status?: infer V } ? V : never,
-) {
-	(value as { status: T extends { status?: infer V } ? V : never }).status = next;
-}
-
-export function writeStepRowStateI1StartedAtNs<T>(
-	value: T,
-	next: T extends { startedAtNs?: infer V } ? V : never,
-) {
-	(value as { startedAtNs: T extends { startedAtNs?: infer V } ? V : never }).startedAtNs = next;
-}
-
-export function writeStepRowStateI1DurationMs<T>(
-	value: T,
-	next: T extends { durationMs?: infer V } ? V : never,
-) {
-	(value as { durationMs: T extends { durationMs?: infer V } ? V : never }).durationMs = next;
-}

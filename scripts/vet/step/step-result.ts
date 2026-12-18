@@ -12,19 +12,15 @@ export type StepOutcome =
 			readonly stderr: string;
 	  };
 
-export type StepResultStatus = StepOutcome["kind"];
+type StepResultStatus = StepOutcome["kind"];
 
-export type StepTerminalStatus = StepResultStatus | "skipped";
+type StepTerminalStatus = StepResultStatus | "skipped";
 
-export type StepStatus = "pending" | "running" | StepTerminalStatus;
+type StepStatus = "pending" | "running" | StepTerminalStatus;
 
-export type StepIdentity = {
+type StepIdentity = {
 	readonly id: string;
 	readonly label: string;
-};
-
-export type StepSummary = StepIdentity & {
-	readonly kind: "concurrent" | "exclusive";
 };
 
 export type StepReport = StepIdentity & {
@@ -44,29 +40,32 @@ export type StepResult =
 			readonly stderr: string;
 	  });
 
-export type StepRowState = StepSummary & {
-	status: StepStatus;
-	startedAtNs?: number;
-	durationMs?: number;
-};
-
-export function toStepReport(result: StepResult) {
-	return {
+export function projectStepResult(result: StepResult) {
+	const report = {
 		id: result.id,
 		label: result.label,
 		status: result.status,
 		durationMs: result.durationMs,
 	};
-}
 
-export function toFailedStep(result: StepResult) {
-	if (result.status !== "failed") return undefined;
+	if (result.status !== "failed") return { report, failure: undefined };
 
 	return {
-		id: result.id,
-		label: result.label,
-		exitCode: result.exitCode,
-		stdout: result.stdout,
-		stderr: result.stderr,
+		report,
+		failure: {
+			id: result.id,
+			label: result.label,
+			exitCode: result.exitCode,
+			stdout: result.stdout,
+			stderr: result.stderr,
+		},
 	};
+}
+
+export function writeStepRowStateField<K extends "status" | "startedAtNs" | "durationMs">(
+	value: object,
+	field: K,
+	next: K extends "status" ? StepStatus : number,
+) {
+	(value as Record<K, unknown>)[field] = next;
 }

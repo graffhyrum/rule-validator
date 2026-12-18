@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { capture, runCommandStep , readCaptureResultU0, readCaptureResultU1} from "../report/capture.ts";
 import { checkCoverageThreshold } from "./coverage-gate.ts";
-import { validateStepGraph } from "../plan/gate-plan.ts";
+import { validateStepGraph } from "../plan/gate/plan.ts";
 import { parseVetArgs, VET_STEPS } from "../../vet.ts";
 import { readStepOutcomeU0, readStepOutcomeU1 } from "../step/step-result-view.ts";
 

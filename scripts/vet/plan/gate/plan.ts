@@ -1,13 +1,12 @@
-import type {
-	FailedStep,
-	StepIdentity,
-	StepOutcome,
-	StepReport,
-	StepSummary,
-	StepTerminalStatus,
-} from "../step/step-result.ts";
+import type { FailedStep, StepOutcome, StepReport } from "../../step/step-result.ts";
 
-export type StepAction = (signal: AbortSignal) => Promise<StepOutcome>;
+type StepAction = (signal: AbortSignal) => Promise<StepOutcome>;
+
+type StepIdentity = { readonly id: string; readonly label: string };
+
+type StepSummary = StepIdentity & { readonly kind: "concurrent" | "exclusive" };
+
+type StepTerminalStatus = StepOutcome["kind"] | "skipped";
 
 export type ConcurrentStep<TConcurrentId extends string = string> = {
 	readonly kind: "concurrent";
@@ -67,9 +66,7 @@ export type GateEvent =
 	| (StepIdentity & { readonly type: "step:skipped" })
 	| { readonly type: "gate:finished"; readonly outcome: GateOutcome };
 
-export type PlanValidationResult =
-	| { readonly ok: true }
-	| { readonly ok: false; readonly error: string };
+type PlanValidationResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
 export function validateStepGraph<TConcurrentId extends string, TExclusiveId extends string>(
 	steps: readonly GateStep<TConcurrentId, TExclusiveId>[],

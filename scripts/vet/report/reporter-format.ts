@@ -1,9 +1,9 @@
-import type { GateOutcome } from "../plan/gate-plan.ts";
+import type { GateOutcome } from "../plan/gate/plan.ts";
 import {
 	readGateFailureBase,
 	readGateOutcomeU0,
 	readGateOutcomeU1I1,
-} from "../plan/gate-plan-view.ts";
+} from "../plan/gate/plan-view.ts";
 import {
 	ANSI_CYAN,
 	ANSI_DIM,
@@ -11,15 +11,28 @@ import {
 	ANSI_RED,
 	ANSI_RESET,
 	ANSI_YELLOW,
-	SPINNER_FRAMES,
 } from "./reporter-ansi.ts";
-import type { StepRowState, StepStatus } from "../step/step-result.ts";
+
+import type { StepOutcome } from "../step/step-result.ts";
 import {
 	readStepIdentity,
 	readStepOutcomeU1,
 	readStepReportI1,
 	readStepRowStateI1,
 } from "../step/step-result-view.ts";
+
+const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+type StepStatus = "pending" | "running" | StepOutcome["kind"] | "skipped";
+
+export type StepRowState = {
+	readonly id: string;
+	readonly label: string;
+	readonly kind: "concurrent" | "exclusive";
+	status: StepStatus;
+	startedAtNs?: number;
+	durationMs?: number;
+};
 
 export const formatKit = {
 	formatSummaryLine(outcome: GateOutcome, stepCount: number) {

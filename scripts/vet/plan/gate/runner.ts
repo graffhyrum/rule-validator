@@ -1,4 +1,5 @@
-import { EXIT_CODES } from "../check/exit-status.ts";
+import { EXIT_CODES } from "../../check/exit-status.ts";
+import { defaultNowNs } from "../../report/reporter-format.ts";
 import {
 	validateStepGraph,
 	type ConcurrentStep,
@@ -6,31 +7,25 @@ import {
 	type GateEvent,
 	type GateOutcome,
 	type GateStep,
-	type PlanValidationResult,
-} from "./gate-plan.ts";
+} from "./plan.ts";
+import { readConcurrentStep } from "./plan-view.ts";
 import {
-	toFailedStep,
-	toStepReport,
+	projectStepResult,
 	type FailedStep,
 	type StepReport,
 	type StepResult,
-} from "../step/step-result.ts";
-import {
-	readConcurrentStep,
-	readExclusiveStep,
-	readPlanValidationResultU0,
-	readPlanValidationResultU1,
-} from "./gate-plan-view.ts";
-import { readStepIdentity, readStepReportI1 } from "../step/step-result-view.ts";
+} from "../../step/step-result.ts";
+import { readStepIdentity, readStepReportI1 } from "../../step/step-result-view.ts";
 import {
 	buildGateOutcome,
 	collectOrderedReports,
-	defaultNowNs,
 	isConcurrentStep,
 	isExclusiveStep,
 	nsToMs,
 	runSingleStep,
-} from "./gate-reports.ts";
+} from "./reports.ts";
+
+type PlanValidationResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
 export type RunGateOptions = {
 	readonly signal?: AbortSignal;
@@ -222,7 +217,9 @@ async function runExclusivePhase<TExclusiveId extends string>(
 }
 
 function recordStepResult(ctx: PhaseContext, result: StepResult) {
-	ctx.reportsById.set(readStepIdentity(result)[0], toStepReport(result));
+	const projected = projectStepResult(result);
+
+	ctx.reportsById.set(readStepIdentity(result)[0], projected.report);
 
 	ctx.emit({
 		type: "step:finished",
@@ -232,10 +229,8 @@ function recordStepResult(ctx: PhaseContext, result: StepResult) {
 		durationMs: readStepReportI1(result)[1],
 	});
 
-	const failure = toFailedStep(result);
-
-	if (failure !== undefined) {
-		ctx.failures.push(failure);
+	if (projected.failure !== undefined) {
+		ctx.failures.push(projected.failure);
 	}
 }
 
@@ -260,6 +255,31 @@ function markStepSkipped(ctx: PhaseContext, step: GateStep) {
 		id: readConcurrentStep(step)[1],
 		label: readConcurrentStep(step)[2],
 	});
+}
+
+function readPlanValidationResultU0<T>(value: T) {
+	const view = value as {
+		readonly ok: T extends { ok?: infer V } ? V : never;
+	};
+
+	return [view.ok] as [typeof view.ok];
+}
+
+function readPlanValidationResultU1<T>(value: T) {
+	const view = value as {
+		readonly error: T extends { error?: infer V } ? V : never;
+	};
+
+	return [view.error] as [typeof view.error];
+}
+
+function readExclusiveStep<T>(value: T) {
+	const view = value as {
+		readonly id: T extends { id?: infer V } ? V : never;
+		readonly label: T extends { label?: infer V } ? V : never;
+	};
+
+	return [view.id, view.label] as [typeof view.id, typeof view.label];
 }
 
 function noopEvent() {}

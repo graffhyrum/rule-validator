@@ -1,19 +1,3 @@
-export function readPlanValidationResultU0<T>(value: T) {
-	const view = value as {
-		readonly ok: T extends { ok?: infer V } ? V : never;
-	};
-
-	return [view.ok] as [typeof view.ok];
-}
-
-export function readPlanValidationResultU1<T>(value: T) {
-	const view = value as {
-		readonly error: T extends { error?: infer V } ? V : never;
-	};
-
-	return [view.error] as [typeof view.error];
-}
-
 export function readConcurrentStep<T>(value: T) {
 	const view = value as {
 		readonly kind: T extends { kind?: infer V } ? V : never;
@@ -30,15 +14,6 @@ export function readConcurrentStep<T>(value: T) {
 		typeof view.after,
 		typeof view.run,
 	];
-}
-
-export function readExclusiveStep<T>(value: T) {
-	const view = value as {
-		readonly id: T extends { id?: infer V } ? V : never;
-		readonly label: T extends { label?: infer V } ? V : never;
-	};
-
-	return [view.id, view.label] as [typeof view.id, typeof view.label];
 }
 
 export function readGateOutcomeU0<T>(value: T) {

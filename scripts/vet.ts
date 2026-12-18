@@ -1,11 +1,11 @@
 import { runCommandStep } from "./vet/report/capture.ts";
 import { checkCoverageThreshold, runCoverageTests, runCrap4ts } from "./vet/check/coverage-gate.ts";
 import { EXIT_CODES, signalExitCode } from "./vet/check/exit-status.ts";
-import type { GateStep } from "./vet/plan/gate-plan.ts";
-import { runGate } from "./vet/plan/gate-runner.ts";
+import type { GateStep } from "./vet/plan/gate/plan.ts";
+import { runGate } from "./vet/plan/gate/runner.ts";
 import { createReporter, readReporter } from "./vet/report/reporter.ts";
 import type { StepOutcome } from "./vet/step/step-result.ts";
-import { readGateOutcomeU0 } from "./vet/plan/gate-plan-view.ts";
+import { readGateOutcomeU0 } from "./vet/plan/gate/plan-view.ts";
 import { readStepOutcomeU0 } from "./vet/step/step-result-view.ts";
 
 export type ConcurrentVetStepId =

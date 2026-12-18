@@ -4,31 +4,31 @@ import type { StepOutcome } from "../step/step-result.ts";
 const FUNCTION_THRESHOLD = 90;
 const LINE_THRESHOLD = 60;
 
-export type CoverageTarget = {
+type CoverageTarget = {
 	readonly lcovPath: string;
 	readonly sourceGlob: string;
 	readonly excludePatterns: readonly string[];
 	readonly extraFiles: readonly string[];
 };
 
-export type CommandSpec = {
+type CommandSpec = {
 	readonly argv: readonly string[];
 	readonly env?: Readonly<Record<string, string | undefined>>;
 };
 
-export const COVERAGE_TARGET: CoverageTarget = {
+const COVERAGE_TARGET: CoverageTarget = {
 	lcovPath: "coverage/lcov.info",
 	sourceGlob: "lint/*.ts",
 	excludePatterns: ["**/*.test.ts", "**/*.d.ts", "**/__fixtures__/**"],
 	extraFiles: [],
 };
 
-export const COVERAGE_TEST_COMMAND: CommandSpec = {
+const COVERAGE_TEST_COMMAND: CommandSpec = {
 	argv: ["bun", "test", "--coverage", "--coverage-reporter=lcov"],
 	env: { AGENT: "1" },
 };
 
-export const CRAP4TS_COMMAND: CommandSpec = {
+const CRAP4TS_COMMAND: CommandSpec = {
 	argv: [
 		"crap4ts",
 		"-c",

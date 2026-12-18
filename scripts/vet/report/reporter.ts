@@ -1,23 +1,24 @@
-import type { GateEvent, GateOutcome } from "../plan/gate-plan.ts";
-import type { StepRowState } from "../step/step-result.ts";
-import {
-	readStepIdentity,
-	writeStepRowStateI1DurationMs,
-	writeStepRowStateI1StartedAtNs,
-	writeStepRowStateI1Status,
-} from "../step/step-result-view.ts";
+import type { GateEvent, GateOutcome } from "../plan/gate/plan.ts";
+import { writeStepRowStateField } from "../step/step-result.ts";
+import { readStepIdentity } from "../step/step-result-view.ts";
 import {
 	readGateEventU0,
 	readGateEventU1I1,
 	readGateEventU2I1,
 	readGateEventU4,
-} from "../plan/gate-event-view.ts";
+} from "../plan/gate/event-view.ts";
 import {
 	readGateOutcomeU0,
 	readGateOutcomeU1I1,
 	readGateOutcomeU3I1,
-} from "../plan/gate-plan-view.ts";
-import { defaultNowNs, formatKit, readReporter, writeFailures } from "./reporter-format.ts";
+} from "../plan/gate/plan-view.ts";
+import {
+	defaultNowNs,
+	formatKit,
+	readReporter,
+	writeFailures,
+	type StepRowState,
+} from "./reporter-format.ts";
 
 export { readReporter };
 
@@ -190,9 +191,9 @@ export function createReporter(options: ReporterOptions = {}) {
 					const row = rowsById.get(readStepIdentity(event)[0]);
 
 					if (row !== undefined) {
-						writeStepRowStateI1Status(row, "running");
+						writeStepRowStateField(row, "status", "running");
 
-						writeStepRowStateI1StartedAtNs(row, nowNs());
+						writeStepRowStateField(row, "startedAtNs", nowNs());
 					}
 
 					if (resolvedMode === "tty") {
@@ -208,9 +209,9 @@ export function createReporter(options: ReporterOptions = {}) {
 					const row = rowsById.get(readStepIdentity(event)[0]);
 
 					if (row !== undefined) {
-						writeStepRowStateI1Status(row, readGateEventU2I1(event)[0]);
+						writeStepRowStateField(row, "status", readGateEventU2I1(event)[0]);
 
-						writeStepRowStateI1DurationMs(row, readGateEventU2I1(event)[1]);
+						writeStepRowStateField(row, "durationMs", readGateEventU2I1(event)[1]);
 					}
 
 					if (resolvedMode === "tty") {
@@ -228,9 +229,9 @@ export function createReporter(options: ReporterOptions = {}) {
 					const row = rowsById.get(readStepIdentity(event)[0]);
 
 					if (row !== undefined) {
-						writeStepRowStateI1Status(row, "skipped");
+						writeStepRowStateField(row, "status", "skipped");
 
-						writeStepRowStateI1DurationMs(row, 0);
+						writeStepRowStateField(row, "durationMs", 0);
 					}
 
 					if (resolvedMode === "tty") {
