@@ -21,9 +21,9 @@ import {
 	collectOrderedReports,
 	isConcurrentStep,
 	isExclusiveStep,
-	nsToMs,
 	runSingleStep,
 } from "../adapters/reporting/gate-reports.ts";
+import { nsToMs } from "../adapters/process/time.ts";
 
 type PlanValidationResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
 

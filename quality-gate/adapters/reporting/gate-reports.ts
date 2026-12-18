@@ -8,6 +8,7 @@ import type {
 	StepResult,
 } from "../../policy/step/step-result.ts";
 import { readStepOutcome } from "../../policy/step/step-result-view.ts";
+import { nsToMs } from "../process/time.ts";
 
 export async function runSingleStep(step: GateStep, signal: AbortSignal, nowNs: () => number) {
 	const startNs = nowNs();
@@ -124,8 +125,4 @@ export function isExclusiveStep<TConcurrentId extends string, TExclusiveId exten
 	step: GateStep<TConcurrentId, TExclusiveId>,
 ): step is ExclusiveStep<TExclusiveId> {
 	return readConcurrentStep(step).kind === "exclusive";
-}
-
-export function nsToMs(ns: number) {
-	return ns <= 0 ? 0 : ns / 1_000_000;
 }

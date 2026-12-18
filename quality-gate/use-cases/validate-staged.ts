@@ -1,7 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { minimatch } from "minimatch";
+import { spawn } from "../adapters/process/command.ts";
+import { elapsedMs } from "../adapters/process/time.ts";
 import { appendMetric } from "../adapters/reporting/metrics.ts";
 
 const GENERATED_EXCLUDES = ["benchmark/corpus/**", "benchmark/results/**"] as const;
@@ -129,7 +131,7 @@ async function checkLists(sourceFiles: readonly string[], stepdownFiles: readonl
 }
 
 async function partialPaths() {
-	const proc = Bun.spawn(["git", "status", "--porcelain=v1"], {
+	const proc = spawn(["git", "status", "--porcelain=v1"], {
 		stdout: "pipe",
 		stderr: "inherit",
 	});
@@ -158,10 +160,10 @@ function porcelainPath(line: string) {
 }
 
 async function selectStaged() {
-	const proc = Bun.spawn(["file-selector", "--staged", "--format", "json"], {
+	const proc = spawn(["file-selector", "--staged", "--format", "json"], {
 		stdout: "pipe",
 		stderr: "inherit",
-		env: commandEnv(),
+		env: undefined,
 	});
 
 	const stdout = await new Response(proc.stdout).text();
@@ -207,7 +209,7 @@ async function record(input: {
 	await appendMetric({
 		timestamp: new Date().toISOString(),
 		hook: "pre-commit",
-		durationMs: Math.round((Bun.nanoseconds() - input.started) / 1_000_000),
+		durationMs: Math.round(elapsedMs(input.started)),
 		fileCount: input.fileCount,
 		exitCode: input.exitCode,
 		failedStep: input.failedStep,
@@ -215,20 +217,14 @@ async function record(input: {
 }
 
 async function run(argv: readonly string[]) {
-	const proc = Bun.spawn([...argv], {
+	const proc = spawn(argv, {
 		stdout: "inherit",
 		stderr: "inherit",
 		stdin: "inherit",
-		env: commandEnv(),
+		env: undefined,
 	});
 
 	return proc.exited;
-}
-
-function commandEnv() {
-	const bin = join(process.cwd(), "node_modules", ".bin");
-
-	return { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` };
 }
 
 function inScope(file: string) {

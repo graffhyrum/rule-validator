@@ -1,7 +1,9 @@
+import { spawn } from "../quality-gate/adapters/process/command.ts";
+
 async function main() {
 	if (!(await Bun.file(".git").exists())) return 0;
 
-	const proc = Bun.spawn(["git", "config", "core.hooksPath", ".githooks"], {
+	const proc = spawn(["git", "config", "core.hooksPath", ".githooks"], {
 		stdout: "inherit",
 		stderr: "inherit",
 	});

@@ -1,6 +1,7 @@
 import type { GateOutcome } from "../../policy/plan.ts";
 import { readFailure, readGateOutcome } from "../../policy/plan-view.ts";
 import { ANSI_CYAN, ANSI_DIM, ANSI_GREEN, ANSI_RED, ANSI_RESET, ANSI_YELLOW } from "./ansi.ts";
+import { nsToMs } from "../process/time.ts";
 
 import type { StepOutcome } from "../../policy/step/step-result.ts";
 import {
@@ -245,10 +246,6 @@ function clampText(text: string, maxWidth: number) {
 	if (maxWidth <= 3) return text.slice(0, maxWidth);
 
 	return `${text.slice(0, maxWidth - 3)}...`;
-}
-
-function nsToMs(ns: number) {
-	return ns <= 0 ? 0 : ns / 1_000_000;
 }
 
 export function readReporter<T>(value: T) {
