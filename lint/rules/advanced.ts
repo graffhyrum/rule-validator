@@ -15,8 +15,7 @@ import {
 	resolveFsCall,
 	shouldSkipFsCall,
 } from "../helpers/fs.ts";
-import { isAstNode, isNode } from "../helpers/guards.ts";
-import { ASSERT_NAME, GUARD_NAME, PREDICATE_OWNERS } from "../helpers/naming.ts";
+import { ASSERT_NAME, GUARD_NAME, isAstNode, isNode, PREDICATE_OWNERS } from "../helpers/guards.ts";
 
 export const advancedRules = {
 	"type-predicate-name": {

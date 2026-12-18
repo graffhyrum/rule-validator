@@ -125,7 +125,7 @@ function recordObjectPattern(bindings: FsBindings, pattern: AstNode, kind: FsKin
 	}
 }
 
-function isImportSpecifierNode(node: AstNode | undefined): node is ImportSpecifierNode {
+export function isImportSpecifierNode(node: AstNode | undefined): node is ImportSpecifierNode {
 	return (
 		node?.type === "ImportSpecifier" ||
 		node?.type === "ImportDefaultSpecifier" ||

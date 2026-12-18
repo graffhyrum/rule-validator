@@ -5,7 +5,6 @@ import type {
 	ClassDeclarationNode,
 	IdentifierNode,
 	ImportDeclarationNode,
-	ImportSpecifierNode,
 	LiteralNode,
 	MemberExpressionNode,
 	NewExpressionNode,
@@ -22,7 +21,8 @@ import {
 	isTypeofUnary,
 	propertyName,
 } from "../helpers/ast.ts";
-import { isNode, isStringLiteral } from "../helpers/guards.ts";
+import { isImportSpecifierNode } from "../helpers/fs.ts";
+import { isIdentifierNamed, isNode, isStringLiteral } from "../helpers/guards.ts";
 import {
 	ARKTYPE_SPECIFIER,
 	EXPECT_TYPEOF_MESSAGE,
@@ -36,17 +36,8 @@ import {
 	TO_BE_INSTANCE_MESSAGE,
 	UNKNOWN_CAST_MESSAGE,
 } from "../helpers/messages-more.ts";
-import { isIdentifierNamed } from "../helpers/naming.ts";
 import { collectSchemaStrings, reportSchemaIssues } from "../helpers/schema.ts";
 import type { SchemaString } from "../helpers/schema.ts";
-
-function isImportSpecifierNode(node: AstNode | undefined): node is ImportSpecifierNode {
-	return (
-		node?.type === "ImportSpecifier" ||
-		node?.type === "ImportDefaultSpecifier" ||
-		node?.type === "ImportNamespaceSpecifier"
-	);
-}
 
 export const coreRules = {
 	"no-wait-for-timeout": {
