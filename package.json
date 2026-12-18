@@ -60,8 +60,8 @@
 		"@interfere/landmines": "^0.4.0",
 		"@types/bun": "^1.4.5",
 		"@types/node": "^26.6.12",
-		"@typescript/native": "npm:typescript@^7.0.2",
-		"minimatch": "^11.0.15",
+		"@typescript/native": "npm:typescript@^7.1.2",
+		"minimatch": "^11.0.18",
 		"oxlint": "1.98.0"
 	},
 	"engines": {
