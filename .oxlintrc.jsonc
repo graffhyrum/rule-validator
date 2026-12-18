@@ -1,11 +1,5 @@
 {
-	"extends": [
-		"./node_modules/@interfere/landmines/configs/correctness.json",
-		"./node_modules/@interfere/landmines/configs/suspicious.json",
-		"./node_modules/@interfere/landmines/configs/restriction.json",
-		"./node_modules/@interfere/landmines/configs/style.json",
-		"./node_modules/@interfere/landmines/configs/pedantic.json",
-	],
+	"extends": ["./node_modules/@interfere/landmines/configs/all.json"],
 	"plugins": [],
 	"rules": {
 		"no-void": "error",
