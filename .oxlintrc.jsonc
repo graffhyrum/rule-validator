@@ -13,7 +13,6 @@
 		"typescript/prefer-for-of": "error",
 		"typescript/no-explicit-any": "warn",
 		"no-var": "error",
-		"landmines/no-scripts-directory": ["error", { "allow": { "scripts": 28 } }],
 		"landmines/package-scripts": ["warn", { "allow": { "package.json": 13 } }],
 	},
 	"ignorePatterns": [

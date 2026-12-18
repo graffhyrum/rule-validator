@@ -1,12 +1,12 @@
-import { runCommandStep } from "./vet/report/capture.ts";
-import { checkCoverageThreshold, runCoverageTests, runCrap4ts } from "./vet/check/coverage-gate.ts";
-import { EXIT_CODES, signalExitCode } from "./vet/check/exit-status.ts";
-import type { GateStep } from "./vet/plan/gate/plan.ts";
-import { runGate } from "./vet/plan/gate/runner.ts";
-import { createReporter, readReporter } from "./vet/report/reporter.ts";
-import type { StepOutcome } from "./vet/step/step-result.ts";
-import { readGateOutcomeU0 } from "./vet/plan/gate/plan-view.ts";
-import { readStepOutcomeU0 } from "./vet/step/step-result-view.ts";
+import { runCommandStep } from "./adapters/process/capture.ts";
+import { checkCoverageThreshold, runCoverageTests, runCrap4ts } from "./checks/coverage-gate.ts";
+import { EXIT_CODES, signalExitCode } from "./policy/exit-status.ts";
+import type { GateStep } from "./policy/plan.ts";
+import { runGate } from "./use-cases/run-gate.ts";
+import { createReporter, readReporter } from "./adapters/reporting/reporter.ts";
+import type { StepOutcome } from "./policy/step/step-result.ts";
+import { readGateOutcomeU0 } from "./policy/plan-view.ts";
+import { readStepOutcomeU0 } from "./policy/step/step-result-view.ts";
 
 export type ConcurrentVetStepId =
 	| "fmt"
@@ -67,7 +67,8 @@ export const VET_STEPS = [
 		id: "stepdown",
 		label: "stepdown",
 		after: ["test"],
-		run: (signal) => runCommandStep(["stepdown-rule", "scripts/**/*.ts"], { signal }),
+		run: (signal) =>
+			runCommandStep(["stepdown-rule", "quality-gate/**/*.ts", "git-hooks/**/*.ts"], { signal }),
 	},
 	{
 		kind: "concurrent",

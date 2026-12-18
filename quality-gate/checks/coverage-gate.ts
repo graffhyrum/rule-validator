@@ -1,5 +1,5 @@
-import { runCommandStep } from "../report/capture.ts";
-import type { StepOutcome } from "../step/step-result.ts";
+import { runCommandStep } from "../adapters/process/capture.ts";
+import type { StepOutcome } from "../policy/step/step-result.ts";
 
 const FUNCTION_THRESHOLD = 90;
 const LINE_THRESHOLD = 60;

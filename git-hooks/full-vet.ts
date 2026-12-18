@@ -1,4 +1,4 @@
-import { appendMetric } from "./metrics.ts";
+import { appendMetric } from "../quality-gate/adapters/reporting/metrics.ts";
 
 export async function runFullVet(hook: "pre-push" | "pre-merge-commit") {
 	const started = Bun.nanoseconds();

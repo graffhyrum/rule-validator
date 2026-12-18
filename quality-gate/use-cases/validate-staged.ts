@@ -2,14 +2,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { minimatch } from "minimatch";
-import { appendMetric } from "./hooks/metrics.ts";
+import { appendMetric } from "../adapters/reporting/metrics.ts";
 
 const GENERATED_EXCLUDES = ["benchmark/corpus/**", "benchmark/results/**"] as const;
 
 const SELECTOR_SCHEMA = "ts-quality/file-selector/v1";
 const FORMATTABLE = /\.(?:tsx?|jsx?|mjs|cjs|json|md|css|html|ya?ml|toml)$/;
 const SOURCE = /\.(?:tsx?|jsx?|mts|cts|mjs|cjs)$/;
-const STEPDOWN = /^(?:src|scripts)\/.*\.(?:tsx?|mts|cts)$/;
+const STEPDOWN = /^(?:src|quality-gate|git-hooks)\/.*\.(?:tsx?|mts|cts)$/;
 
 type Selection = {
 	readonly schema: string;

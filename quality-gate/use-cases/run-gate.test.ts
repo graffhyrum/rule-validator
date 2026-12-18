@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import type { StepOutcome } from "../../step/step-result.ts";
-import type { GateEvent, GateStep } from "./plan.ts";
-import { runGate } from "./runner.ts";
-import { readStepIdentity, readStepOutcomeU1, readStepReportI1 } from "../../step/step-result-view.ts";
-import { readGateEventU0 } from "./event-view.ts";
-import { readGateFailureBase, readGateOutcomeU0, readGateOutcomeU1I1, readGateOutcomeU3I1 } from "./plan-view.ts";
+import type { StepOutcome } from "../policy/step/step-result.ts";
+import type { GateEvent, GateStep } from "../policy/plan.ts";
+import { runGate } from "./run-gate.ts";
+import { readStepIdentity, readStepOutcomeU1, readStepReportI1 } from "../policy/step/step-result-view.ts";
+import { readGateEventU0 } from "../policy/event-view.ts";
+import { readGateFailureBase, readGateOutcomeU0, readGateOutcomeU1I1, readGateOutcomeU3I1 } from "../policy/plan-view.ts";
 
 
 

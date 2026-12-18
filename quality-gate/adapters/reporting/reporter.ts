@@ -1,24 +1,24 @@
-import type { GateEvent, GateOutcome } from "../plan/gate/plan.ts";
-import { writeStepRowStateField } from "../step/step-result.ts";
-import { readStepIdentity } from "../step/step-result-view.ts";
+import type { GateEvent, GateOutcome } from "../../policy/plan.ts";
+import { writeStepRowStateField } from "../../policy/step/step-result.ts";
+import { readStepIdentity } from "../../policy/step/step-result-view.ts";
 import {
 	readGateEventU0,
 	readGateEventU1I1,
 	readGateEventU2I1,
 	readGateEventU4,
-} from "../plan/gate/event-view.ts";
+} from "../../policy/event-view.ts";
 import {
 	readGateOutcomeU0,
 	readGateOutcomeU1I1,
 	readGateOutcomeU3I1,
-} from "../plan/gate/plan-view.ts";
+} from "../../policy/plan-view.ts";
 import {
 	defaultNowNs,
 	formatKit,
 	readReporter,
 	writeFailures,
 	type StepRowState,
-} from "./reporter-format.ts";
+} from "./format.ts";
 
 export { readReporter };
 

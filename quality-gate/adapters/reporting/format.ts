@@ -1,25 +1,18 @@
-import type { GateOutcome } from "../plan/gate/plan.ts";
+import type { GateOutcome } from "../../policy/plan.ts";
 import {
 	readGateFailureBase,
 	readGateOutcomeU0,
 	readGateOutcomeU1I1,
-} from "../plan/gate/plan-view.ts";
-import {
-	ANSI_CYAN,
-	ANSI_DIM,
-	ANSI_GREEN,
-	ANSI_RED,
-	ANSI_RESET,
-	ANSI_YELLOW,
-} from "./reporter-ansi.ts";
+} from "../../policy/plan-view.ts";
+import { ANSI_CYAN, ANSI_DIM, ANSI_GREEN, ANSI_RED, ANSI_RESET, ANSI_YELLOW } from "./ansi.ts";
 
-import type { StepOutcome } from "../step/step-result.ts";
+import type { StepOutcome } from "../../policy/step/step-result.ts";
 import {
 	readStepIdentity,
 	readStepOutcomeU1,
 	readStepReportI1,
 	readStepRowStateI1,
-} from "../step/step-result-view.ts";
+} from "../../policy/step/step-result-view.ts";
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 

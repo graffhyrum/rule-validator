@@ -1,9 +1,9 @@
-import type { StepOutcome } from "../step/step-result.ts";
+import type { StepOutcome } from "./step/step-result.ts";
 import {
 	readStepOutcomeU0,
 	readStepOutcomeU1,
 	readStepOutcomeU2,
-} from "../step/step-result-view.ts";
+} from "./step/step-result-view.ts";
 
 export type InterruptSignal = "SIGINT" | "SIGTERM";
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { GateEvent, GateOutcome } from "../plan/gate/plan.ts";
+import type { GateEvent, GateOutcome } from "../../policy/plan.ts";
 import { createReporter, type WritableTarget , readReporter} from "./reporter.ts";
 test("reporter chooses stream or TTY output from terminal and environment details", () => {
   expect(

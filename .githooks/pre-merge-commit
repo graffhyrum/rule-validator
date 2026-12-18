@@ -1,4 +1,4 @@
 #!/usr/bin/env bun
-import { runFullVet } from "../scripts/hooks/full-vet.ts";
+import { runFullVet } from "../git-hooks/full-vet.ts";
 
 process.exit(await runFullVet("pre-merge-commit"));

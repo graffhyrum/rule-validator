@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { capture, runCommandStep , readCaptureResultU0, readCaptureResultU1} from "../report/capture.ts";
-import { checkCoverageThreshold } from "./coverage-gate.ts";
-import { validateStepGraph } from "../plan/gate/plan.ts";
-import { parseVetArgs, VET_STEPS } from "../../vet.ts";
-import { readStepOutcomeU0, readStepOutcomeU1 } from "../step/step-result-view.ts";
+import { capture, runCommandStep , readCaptureResultU0, readCaptureResultU1} from "./adapters/process/capture.ts";
+import { checkCoverageThreshold } from "./checks/coverage-gate.ts";
+import { validateStepGraph } from "./policy/plan.ts";
+import { parseVetArgs, VET_STEPS } from "./vet.ts";
+import { readStepOutcomeU0, readStepOutcomeU1 } from "./policy/step/step-result-view.ts";
 
 
 test("parseVetArgs parses run, quiet, help, and rejects unknown flags", () => {

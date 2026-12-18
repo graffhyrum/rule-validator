@@ -1,6 +1,6 @@
 import { type } from "arktype";
-import { EXIT_CODES, signalExitCode, type InterruptSignal } from "../check/exit-status.ts";
-import type { StepOutcome } from "../step/step-result.ts";
+import { EXIT_CODES, signalExitCode, type InterruptSignal } from "../../policy/exit-status.ts";
+import type { StepOutcome } from "../../policy/step/step-result.ts";
 import {
 	startStreamCapture,
 	readStreamCapture,

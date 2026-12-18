@@ -1,6 +1,6 @@
 import { checkCoverageThreshold, runCoverageTests } from "./coverage-gate.ts";
-import { exitWith, planStepExit } from "./exit-status.ts";
-import { readStepOutcomeU0 } from "../step/step-result-view.ts";
+import { exitWith, planStepExit } from "../policy/exit-status.ts";
+import { readStepOutcomeU0 } from "../policy/step/step-result-view.ts";
 
 if (import.meta.main) {
 	await main();

@@ -1,5 +1,5 @@
-import { EXIT_CODES } from "../../check/exit-status.ts";
-import { defaultNowNs } from "../../report/reporter-format.ts";
+import { EXIT_CODES } from "../policy/exit-status.ts";
+import { defaultNowNs } from "../adapters/reporting/format.ts";
 import {
 	validateStepGraph,
 	type ConcurrentStep,
@@ -7,15 +7,15 @@ import {
 	type GateEvent,
 	type GateOutcome,
 	type GateStep,
-} from "./plan.ts";
-import { readConcurrentStep } from "./plan-view.ts";
+} from "../policy/plan.ts";
+import { readConcurrentStep } from "../policy/plan-view.ts";
 import {
 	projectStepResult,
 	type FailedStep,
 	type StepReport,
 	type StepResult,
-} from "../../step/step-result.ts";
-import { readStepIdentity, readStepReportI1 } from "../../step/step-result-view.ts";
+} from "../policy/step/step-result.ts";
+import { readStepIdentity, readStepReportI1 } from "../policy/step/step-result-view.ts";
 import {
 	buildGateOutcome,
 	collectOrderedReports,
@@ -23,7 +23,7 @@ import {
 	isExclusiveStep,
 	nsToMs,
 	runSingleStep,
-} from "./reports.ts";
+} from "../adapters/reporting/gate-reports.ts";
 
 type PlanValidationResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
