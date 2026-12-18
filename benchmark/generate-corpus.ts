@@ -1,7 +1,7 @@
 import { mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
-import { CANONICAL_RULE_IDS } from "./rule-ids.ts";
 import { mapTemplates, templateCount } from "./corpus-templates.ts";
+import { RULE_IDS, readRulePackFindings } from "./rule-pack-findings.ts";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 const CORPUS = path.join(ROOT, "benchmark", "corpus");
@@ -10,21 +10,6 @@ const MANIFEST = path.join(CORPUS, "manifest.json");
 const REPLICATIONS = 25;
 const TARGET_LOC = 150;
 const GENERATED_NAME = /^(unit-\d+\.test\.ts|unit-\d+\.ts|files\.txt|manifest\.json)$/;
-
-const RULE_IDS = [
-	"arktype-schema-strings",
-	"no-expect-typeof-tobe",
-	"no-non-null-assertion",
-	"no-raw-locator-in-spec",
-	"no-raw-response-in-elysia",
-	"no-static-classes",
-	"no-toBeInstanceOf",
-	"no-unknown-as-cast",
-	"no-waitForTimeout",
-	"prefer-bun-file-io",
-	"template-literals-only",
-	"type-predicate-name",
-].sort((a, b) => a.localeCompare(b));
 
 function render(id: string, body: (tag: string) => string[], tag: string) {
 	const lines = [`// rule-validator benchmark corpus unit ${tag} (${id})`, ...body(tag)];
@@ -74,51 +59,6 @@ function countLoc(content: string) {
 	return content.endsWith("\n") ? content.split("\n").length - 1 : content.split("\n").length;
 }
 
-async function rulePackFindings(rels: readonly string[]) {
-	const run = Bun.spawnSync(
-		["bunx", "oxlint", "-c", "lint/.oxlintrc.json", "--format", "json", ...rels],
-		{ cwd: ROOT, stdout: "pipe", stderr: "pipe" },
-	);
-
-	if (run.exitCode !== 0 && run.exitCode !== 1) {
-		throw new Error(new TextDecoder().decode(run.stderr));
-	}
-
-	const parsed = JSON.parse(new TextDecoder().decode(run.stdout)) as {
-		diagnostics: Array<{ code: string; filename: string }>;
-	};
-
-	const byFile = new Map<string, Set<string>>();
-	const byRule = new Map<string, number>();
-	const seen = new Set<string>();
-
-	for (const diagnostic of parsed.diagnostics) {
-		const rule = CANONICAL_RULE_IDS[diagnostic.code];
-
-		if (rule === undefined) throw new Error(`unexpected rule id ${diagnostic.code}`);
-
-		const key = `${diagnostic.filename}\u0000${rule}`;
-
-		if (seen.has(key)) continue;
-
-		seen.add(key);
-
-		const rules = byFile.get(diagnostic.filename) ?? new Set<string>();
-
-		rules.add(rule);
-
-		byFile.set(diagnostic.filename, rules);
-
-		byRule.set(rule, (byRule.get(rule) ?? 0) + 1);
-	}
-
-	for (const rel of rels) {
-		if (!byFile.has(rel)) byFile.set(rel, new Set<string>());
-	}
-
-	return { byFile, byRule, total: seen.size };
-}
-
 async function main() {
 	await mkdir(CORPUS, { recursive: true });
 
@@ -134,16 +74,10 @@ async function main() {
 
 	await Bun.write(FILES_FROM, `${rels.join("\n")}\n`);
 
-	const { byFile, byRule, total } = await rulePackFindings(rels);
+	const findings = await readRulePackFindings(rels);
 
 	const manifest: { files: Record<string, { rules: string[] }> } = {
-		files: Object.fromEntries(
-			rels.map((rel) => {
-				const rules = [...(byFile.get(rel) ?? [])].sort();
-
-				return [rel, { rules }];
-			}),
-		),
+		files: Object.fromEntries(rels.map((rel) => [rel, { rules: [...findings.rulesFor(rel)] }])),
 	};
 
 	await Bun.write(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
@@ -154,11 +88,11 @@ async function main() {
 
 	console.log(`LoC: ${totalLoc}`);
 
-	console.log(`expected rules per file: ${total}`);
+	console.log(`expected rules per file: ${findings.count()}`);
 
 	console.log("by rule:");
 
-	for (const rule of RULE_IDS) console.log(`  ${rule}: ${byRule.get(rule) ?? 0}`);
+	for (const rule of RULE_IDS) console.log(`  ${rule}: ${findings.countFor(rule)}`);
 }
 
 await main();
