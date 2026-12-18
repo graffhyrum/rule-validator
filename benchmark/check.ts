@@ -1,4 +1,3 @@
-/** Check that the rule pack finds exactly the rules expected in the corpus. */
 import { resolve } from "node:path";
 import { CANONICAL_RULE_IDS } from "./rule-ids.ts";
 

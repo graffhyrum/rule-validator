@@ -105,7 +105,7 @@ export async function capture(
 	if (killTimer !== undefined) clearTimeout(killTimer);
 	options.signal?.removeEventListener("abort", onAbort);
 
-	// Bounded post-exit drain prevents leaked grandchild FDs from hanging an aborted step.
+	// WARNING: Bounded post-exit drain prevents leaked grandchild FDs from hanging an aborted step.
 	const drainTimeoutMs = wasAborted ? ABORT_DRAIN_TIMEOUT_MS : null;
 	const [stdoutResult, stderrResult] = await Promise.all([
 		readStreamCapture(stdoutCapture)[0](drainTimeoutMs),

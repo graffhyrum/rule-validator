@@ -1,4 +1,3 @@
-/** Deterministic generator for the rule-pack admission corpus. */
 import { mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { CANONICAL_RULE_IDS } from "./rule-ids.ts";

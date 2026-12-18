@@ -1,4 +1,3 @@
-/** Corpus templates for the rule-pack admission fixtures. */
 interface Template {
 	readonly id: string;
 	readonly body: (tag: string) => string[];

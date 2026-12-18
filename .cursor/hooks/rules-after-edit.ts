@@ -1,4 +1,3 @@
-/** Report rule findings back to the agent after it writes a file. */
 import { relative, resolve } from "node:path";
 
 type HookInput = {

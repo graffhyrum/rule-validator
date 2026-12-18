@@ -2,7 +2,7 @@
 	"extends": [
 		"./node_modules/@interfere/landmines/configs/correctness.json",
 		"./node_modules/@interfere/landmines/configs/suspicious.json",
-		// "./node_modules/@interfere/landmines/configs/restriction.json",
+		"./node_modules/@interfere/landmines/configs/restriction.json",
 		// "./node_modules/@interfere/landmines/configs/style.json",
 		// "./node_modules/@interfere/landmines/configs/pedantic.json",
 	],
@@ -19,6 +19,8 @@
 		"typescript/prefer-for-of": "error",
 		"typescript/no-explicit-any": "warn",
 		"no-var": "error",
+		"landmines/no-scripts-directory": ["error", { "allow": { "scripts": 28 } }],
+		"landmines/package-scripts": ["warn", { "allow": { "package.json": 13 } }],
 	},
 	"ignorePatterns": [
 		"node_modules",
