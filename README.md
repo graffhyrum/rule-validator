@@ -5,21 +5,52 @@ editing, at commit, and in the quality gate.
 
 ## Use it in a project
 
-Add the config to a repository that uses Bun or oxlint.
+Add the rule pack to a repository that uses Bun or oxlint.
 
 ```bash
 bun add -d @graffhyrum/rule-validator oxlint
 ```
 
-Point `bun lint` at the packaged config.
+Then extend the pack from your own oxlint config. Pick the form that matches
+the config file you already use.
 
-```bash
-bun lint --no-script --type-aware --config node_modules/@graffhyrum/rule-validator/lint/.oxlintrc.json
+`.oxlintrc.json`
+
+```json
+{
+	"extends": ["./node_modules/@graffhyrum/rule-validator/lint/.oxlintrc.json"]
+}
 ```
 
-The config disables native rule categories, then enables `typescript/no-non-null-assertion`
-and eleven `rv/*` rules. Every finding is an error. The rules inspect syntax and
-bindings, so they do not call the type checker.
+`.oxlintrc.jsonc`
+
+```jsonc
+{
+	// The pack ships a commented JSONC config too.
+	"extends": ["./node_modules/@graffhyrum/rule-validator/lint/jsonc/.oxlintrc.jsonc"],
+}
+```
+
+`oxlint.config.ts`
+
+```ts
+import { defineConfig } from "oxlint";
+import { ruleValidatorConfig } from "@graffhyrum/rule-validator/lint/config.mjs";
+
+export default defineConfig({ extends: [ruleValidatorConfig] });
+```
+
+If you already have a config, add the `extends` entry or the import to it
+instead of replacing the file. Keep your own rules and native categories as
+they are. Rules you set in your own config override the pack, which does not
+disable any oxlint category.
+
+Run `bun lint` or `oxlint` the way you already do. Your config loads the pack
+automatically.
+
+The pack enables `typescript/no-non-null-assertion` and eleven `rv/*` rules.
+Every finding is an error. The `rv/*` rules inspect syntax and bindings, so they
+do not call the type checker.
 
 ## Rules
 
@@ -86,5 +117,5 @@ rule. `benchmark/generate-corpus.ts` writes a deterministic dirty corpus, and
 
 The package no longer ships a CLI, baselines, a `doctor` command, or the two
 JSON report formats. Consumers that called `rule-validator --files-from` must
-switch to `bun lint --config <rule-pack>/lint/.oxlintrc.json <files>` and handle
-their own baseline policy.
+extend the pack from their own oxlint config as shown above, run `bun lint <files>`,
+and handle their own baseline policy.
