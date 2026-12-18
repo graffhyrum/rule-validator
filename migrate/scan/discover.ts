@@ -1,5 +1,3 @@
-/** Surfaces old gates live in. Root is exempt from deslop's wide-directory check. */
-
 import { BACKUP_DIR } from "../plan/constants.ts";
 
 const PATTERNS = [

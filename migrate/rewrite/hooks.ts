@@ -1,5 +1,3 @@
-/** Merge the two shipped hook entries into an existing Cursor hooks file. */
-
 import { HOOK_PATH } from "../plan/constants.ts";
 
 const POST = { command: `bun ${HOOK_PATH}`, matcher: "Write" };

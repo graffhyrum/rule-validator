@@ -1,10 +1,13 @@
-import { CONFIG_PATH, V2_COMMAND, WRAPPER_PATH } from "../plan/constants.ts";
+import { V2_COMMAND, WRAPPER_PATH } from "../plan/constants.ts";
+import { shellQuote } from "../shell-quote.ts";
 import type { Command } from "../scan/usage.ts";
 
 /** Explicit lists become arguments; generated lists become a wrapper invocation. */
 export function replacement(command: Command): string {
-	if (command.filesFrom !== null) return `bun ${WRAPPER_PATH} ${command.filesFrom}`;
-	return [V2_COMMAND, ...command.files].join(" ");
+	const files = command.files.map(shellQuote);
+	if (command.filesFrom !== null)
+		return ["bun", WRAPPER_PATH, shellQuote(command.filesFrom), ...files].join(" ");
+	return [V2_COMMAND, ...files].join(" ");
 }
 
 export const WRAPPER_SOURCE = `#!/usr/bin/env bun
@@ -14,10 +17,13 @@ if (list === undefined) {
 \tprocess.stderr.write("usage: bun ${WRAPPER_PATH} <files-list>\\n");
 \tprocess.exit(2);
 }
-const files = (await Bun.file(list).text()).split(/\\r?\\n/).filter((line) => line.length > 0);
+const files = [
+\t...(await Bun.file(list).text()).split(/\\r?\\n/).filter((line) => line.length > 0),
+\t...process.argv.slice(3),
+];
 const run = Bun.spawnSync(
-\t["bun", "lint", "--no-script", "--config", "${CONFIG_PATH}", "--deny-warnings", ...files],
+\t["bun", "lint", "--no-script", "--deny-warnings", ...files],
 \t{ stdout: "inherit", stderr: "inherit" },
 );
-process.exit(run.exitCode ?? 0);
+process.exit(run.success ? 0 : 1);
 `;

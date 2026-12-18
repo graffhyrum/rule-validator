@@ -9,11 +9,16 @@ export type Command = {
 	readonly recognized: boolean;
 };
 
-type Token = { readonly value: string; readonly start: number; readonly end: number };
+type Token = {
+	readonly value: string;
+	readonly start: number;
+	readonly end: number;
+	readonly quoted: boolean;
+};
 
 const BIN = "rule-validator";
 const RUNNER =
-	/(?:^|\s)((?:bun\s+run|npm\s+run|npm\s+exec|pnpm\s+exec|yarn\s+run|bunx|npx|bun|npm|pnpm|yarn))\s+$/;
+	/(?:^|[\s"'`(=])((?:bun\s+run|npm\s+run|npm\s+exec|pnpm\s+exec|yarn\s+run|bunx|npx|bun|npm|pnpm|yarn))\s+$/;
 
 export function findCommands(line: string): readonly Command[] {
 	return binStarts(line).flatMap((bin) => {
@@ -121,8 +126,8 @@ function readCommand(line: string, bin: number): Command | undefined {
 
 function runnerStart(line: string, bin: number): number {
 	const match = RUNNER.exec(line.slice(0, bin));
-	if (match === null || match.index === undefined || match[1] === undefined) return bin;
-	return match.index + (line[match.index] === " " ? 1 : 0);
+	if (match === null || match[1] === undefined) return bin;
+	return match.index + match[0].indexOf(match[1]);
 }
 
 function tokenize(line: string, from: number): readonly Token[] {
@@ -137,6 +142,7 @@ function tokenize(line: string, from: number): readonly Token[] {
 			value: raw,
 			start: match.index + match[0].lastIndexOf(raw),
 			end: match.index + match[0].length,
+			quoted: raw.startsWith('"') || raw.startsWith("'") || raw.startsWith("`"),
 		});
 		match = pattern.exec(line);
 	}
@@ -148,6 +154,7 @@ function clean(raw: string): string {
 }
 
 function tokenEnd(token: Token, value: string): number {
+	if (token.quoted) return token.end;
 	return token.end - (token.value.length - (token.value.lastIndexOf(value) + value.length));
 }
 

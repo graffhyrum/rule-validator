@@ -1,5 +1,3 @@
-/** Copy originals under a collision-safe backup tree before any write. */
-
 import { relative, resolve } from "node:path";
 import { BACKUP_DIR } from "../plan/constants.ts";
 

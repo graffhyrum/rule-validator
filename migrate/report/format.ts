@@ -1,7 +1,6 @@
-/** Human and JSON renderings of the same plan and result. */
-
 import { BACKUP_DIR } from "../plan/constants.ts";
 import type { Action, ApplyResult, Plan } from "../plan/types.ts";
+import { shellQuote } from "../shell-quote.ts";
 
 export type Report = {
 	readonly plan: Plan;
@@ -20,7 +19,8 @@ export function formatText(report: Report): string {
 	}
 	lines.push(`Applied (${report.result.applied.length}): ${list(report.result.applied)}`);
 	lines.push(`Skipped (${report.result.skipped.length}): ${list(report.result.skipped)}`);
-	if (report.result.rollback.length > 0) lines.push(...rollbackLines(report.result));
+	if (report.result.rollback.length > 0 || report.result.created.length > 0)
+		lines.push(...rollbackLines(report.result));
 	else lines.push("Rollback: nothing to undo.");
 	return `${lines.join("\n")}\n`;
 }
@@ -57,9 +57,11 @@ function flagLines(plan: Plan): readonly string[] {
 function rollbackLines(result: ApplyResult): readonly string[] {
 	return [
 		"Rollback:",
-		...result.rollback.map((entry) => `  cp "${entry.backup}" "${entry.original}"`),
-		...result.created.map((path) => `  rm "${path}"`),
-		`  rm -rf "${BACKUP_DIR}"`,
+		...result.rollback.map(
+			(entry) => `  cp ${shellQuote(entry.backup)} ${shellQuote(entry.original)}`,
+		),
+		...result.created.map((path) => `  rm ${shellQuote(path)}`),
+		`  rm -rf ${shellQuote(BACKUP_DIR)}`,
 	];
 }
 

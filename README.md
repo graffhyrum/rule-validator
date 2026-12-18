@@ -5,21 +5,54 @@ editing, at commit, and in the quality gate.
 
 ## Use it in a project
 
-Add the config to a repository that uses Bun or oxlint.
+Add the rule pack to a repository that uses Bun or oxlint.
 
 ```bash
 bun add -d @graffhyrum/rule-validator oxlint
 ```
 
-Point `bun lint` at the packaged config.
+Your own config extends the pack instead of pointing `bun lint` at it with
+`--config`. Pick the form that matches the config file your project already
+uses.
 
-```bash
-bun lint --no-script --type-aware --config node_modules/@graffhyrum/rule-validator/lint/.oxlintrc.json
+`.oxlintrc.json`
+
+```json
+{
+	"extends": ["./node_modules/@graffhyrum/rule-validator/lint/.oxlintrc.json"]
+}
 ```
 
-The config disables native rule categories, then enables `typescript/no-non-null-assertion`
-and eleven `rv/*` rules. Every finding is an error. The rules inspect syntax and
-bindings, so they do not call the type checker.
+`.oxlintrc.jsonc`
+
+```jsonc
+{
+	// The pack ships a commented JSONC form too.
+	"extends": ["./node_modules/@graffhyrum/rule-validator/lint/jsonc/.oxlintrc.jsonc"],
+}
+```
+
+`oxlint.config.ts`
+
+```ts
+import { defineConfig } from "oxlint";
+import { ruleValidatorConfig } from "@graffhyrum/rule-validator/lint/config.mjs";
+
+export default defineConfig({ extends: [ruleValidatorConfig] });
+```
+
+The JSONC and TypeScript pack targets ship in the config-forms work (PR #26)
+and are not on the main branch yet. The JSON target is available now.
+
+If you already have a config, add the `extends` entry or the import to it
+instead of replacing the file. Keep your own rules and native categories as
+they are. Rules you set locally override the pack, which does not disable any
+oxlint category. Run `bun lint` or `oxlint` the way you already do; your config
+loads the pack automatically.
+
+The pack enables `typescript/no-non-null-assertion` and eleven `rv/*` rules.
+Every finding is an error. The `rv/*` rules inspect syntax and bindings, so
+they do not call the type checker.
 
 ## Migrate from v1
 
@@ -32,18 +65,25 @@ bunx @graffhyrum/rule-validator migrate
 
 `--dry-run` prints every change and writes nothing. The default run backs up
 each original under `.rule-validator-migrate/backup/`, writes a new gate
-command, installs the edit hooks, and prints the exact `cp` and `rm` commands
-that undo it. A second run is a no-op. `--format json` emits the same plan and
-result as machine-readable output. Running the local script works too:
-`bun run migrate [options] [root]`.
+command, extends your oxlint config with the rule pack, installs the edit
+hooks, and prints the exact `cp` and `rm` commands that undo it. A second run
+is a no-op. `--format json` emits the same plan and result as machine-readable
+output. Running the local script works too: `bun run migrate [options] [root]`.
 
-The migration passes explicit `--files` paths to `bun lint`, including test
-files that ordinary discovery would miss. A `--files-from` list becomes a small
-`scripts/rule-validator-gate.ts` wrapper so the list still drives the gate.
-`rule-validator.config.json` and baseline files move into the backup rather
-than being converted silently. Usages that have no v2 equivalent, such as
-`--report json`, `doctor`, and baselines used for debt, are listed under
-`Flags` for a human to resolve.
+The migration detects one consumer config at the root — `.oxlintrc.json`,
+`.oxlintrc.jsonc`, or `oxlint.config.ts` — and adds the matching pack to its
+`extends`. It creates a `.oxlintrc.json` when none exists, and flags the
+situation without guessing when more than one config is present. It adds the
+`ruleValidatorConfig` import and extends entry for a TypeScript config.
+
+The new gate command uses `bun lint --no-script --deny-warnings` with explicit
+`--files` paths, including test files that ordinary discovery would miss. A
+`--files-from` list becomes a small `scripts/rule-validator-gate.ts` wrapper so
+the list still drives the gate; neither command passes `--config`, because your
+config supplies the pack. `rule-validator.config.json` and baseline files move
+into the backup rather than being converted silently. Usages that have no v2
+equivalent, such as `--report json`, `doctor`, and baselines used for debt, are
+listed under `Flags` for a human to resolve.
 
 ## Rules
 

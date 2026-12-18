@@ -1,16 +1,13 @@
-/** Apply a plan once. Existing content that already matches is skipped. */
-
 import { rm } from "node:fs/promises";
 import { resolve } from "node:path";
-import { BACKUP_DIR } from "../plan/constants.ts";
 import type { Action, ApplyResult, Plan } from "../plan/types.ts";
 import { backUp } from "./backup.ts";
+import { loadJournal, saveJournal } from "./journal.ts";
 
 export async function applyPlan(root: string, plan: Plan): Promise<ApplyResult> {
 	const applied: string[] = [];
 	const skipped: string[] = [];
-	const created: string[] = [];
-	const rollback: { original: string; backup: string }[] = [];
+	const journal = await loadJournal(root);
 
 	for (const action of plan.actions) {
 		const current = await read(root, action.path);
@@ -23,11 +20,15 @@ export async function applyPlan(root: string, plan: Plan): Promise<ApplyResult> 
 			skipped.push(action.path);
 			continue;
 		}
-		if (current !== null) {
-			rollback.push({ original: action.path, backup: await backUp(root, action.path) });
-		} else if (action.kind === "write") {
-			created.push(action.path);
+
+		if (current !== null && !journal.entries.some((entry) => entry.original === action.path)) {
+			journal.entries.push({ original: action.path, backup: await backUp(root, action.path) });
 		}
+		if (current === null && action.kind === "write" && !journal.created.includes(action.path)) {
+			journal.created.push(action.path);
+		}
+		await saveJournal(root, journal);
+
 		if (action.kind === "move") {
 			await rm(resolve(root, action.path));
 		} else {
@@ -37,18 +38,12 @@ export async function applyPlan(root: string, plan: Plan): Promise<ApplyResult> 
 		applied.push(action.path);
 	}
 
-	if (rollback.length > 0 || created.length > 0) {
-		await Bun.write(
-			resolve(root, BACKUP_DIR, "manifest.json"),
-			`${JSON.stringify({ entries: rollback, created }, null, "\t")}\n`,
-		);
-		await Bun.write(
-			resolve(root, BACKUP_DIR, "paths.txt"),
-			rollback.map((entry) => `${entry.backup}\t${entry.original}\n`).join(""),
-		);
-	}
-
-	return { applied, skipped, created, rollback };
+	return {
+		applied,
+		skipped,
+		created: [...journal.created],
+		rollback: journal.entries.map((entry) => ({ ...entry })),
+	};
 }
 
 function desiredContent(action: Action): string | undefined {

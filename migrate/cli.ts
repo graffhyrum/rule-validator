@@ -1,6 +1,4 @@
 #!/usr/bin/env bun
-/** One command from the old CLI gate to the shipped oxlint rule pack. */
-
 import { resolve } from "node:path";
 import { applyPlan } from "./apply/apply.ts";
 import { buildPlan } from "./plan/build.ts";

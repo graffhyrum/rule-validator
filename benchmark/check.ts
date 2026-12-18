@@ -1,5 +1,5 @@
-/** Check that the rule pack finds exactly the rules expected in the corpus. */
-import { relative, resolve } from "node:path";
+import { resolve } from "node:path";
+import { manifestPath } from "./manifest-path.ts";
 import { CANONICAL_RULE_IDS } from "./rule-ids.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -30,13 +30,7 @@ const actual = new Set<string>();
 for (const diagnostic of report.diagnostics) {
 	const rule = CANONICAL_RULE_IDS[diagnostic.code];
 	if (rule === undefined) throw new Error(`unexpected rule id ${diagnostic.code}`);
-	actual.add(`${manifestPath(diagnostic.filename)}|${rule}`);
-}
-
-function manifestPath(filename: string): string {
-	const path = filename.startsWith("file://") ? new URL(filename).pathname : filename;
-	const local = relative(ROOT, resolve(path)).replaceAll("\\", "/");
-	return local.startsWith("..") ? filename : local;
+	actual.add(`${manifestPath(ROOT, diagnostic.filename)}|${rule}`);
 }
 
 const missing = [...expected].filter((key) => !actual.has(key)).sort();

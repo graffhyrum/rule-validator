@@ -1,11 +1,17 @@
-/** Build a deterministic, reviewable plan without touching the filesystem. */
-
 import { resolve } from "node:path";
 import { WRAPPER_SOURCE } from "../rewrite/command.ts";
+import { NEW_CONFIG, patchJson, patchTs } from "../rewrite/config.ts";
 import { mergeHooks } from "../rewrite/hooks.ts";
 import { rewriteText } from "../rewrite/text.ts";
+import { detectConfig } from "../scan/config.ts";
 import { discover } from "../scan/discover.ts";
-import { LEGACY_BASELINES, LEGACY_CONFIG, WRAPPER_PATH } from "./constants.ts";
+import {
+	LEGACY_BASELINES,
+	LEGACY_CONFIG,
+	PACK_JSON,
+	PACK_JSONC,
+	WRAPPER_PATH,
+} from "./constants.ts";
 import type { Action, Flag, Plan } from "./types.ts";
 
 const DEFAULT_HOOKS = '{\n\t"version": 1,\n\t"hooks": {}\n}\n';
@@ -15,8 +21,39 @@ export async function buildPlan(root: string): Promise<Plan> {
 	const flags: Flag[] = [];
 	let needsWrapper = false;
 
+	const config = await detectConfig(root);
+	if (config.form === "json" || config.form === "jsonc") {
+		const target = config.form === "json" ? PACK_JSON : PACK_JSONC;
+		const result = patchJson(config.text, target);
+		if (!result.ok) flags.push({ path: config.path, detail: "unparseable config" });
+		else if (result.changed)
+			actions.push({
+				kind: "rewrite",
+				path: config.path,
+				before: config.text,
+				after: result.after,
+			});
+	} else if (config.form === "ts") {
+		const result = patchTs(config.text);
+		if (!result.ok) flags.push({ path: config.path, detail: "unparseable config" });
+		else if (result.changed)
+			actions.push({
+				kind: "rewrite",
+				path: config.path,
+				before: config.text,
+				after: result.after,
+			});
+	} else if (config.form === "none") {
+		actions.push({ kind: "write", path: ".oxlintrc.json", content: NEW_CONFIG });
+	} else if (config.form === "ambiguous") {
+		flags.push({
+			path: config.paths.join(", "),
+			detail: "multiple consumer configs found; nothing written",
+		});
+	}
+
 	for (const path of await discover(root)) {
-		if (path === "package.json" || path === ".cursor/hooks.json") continue;
+		if (path === "package.json" || path === ".cursor/hooks.json" || path === WRAPPER_PATH) continue;
 		const text = await read(root, path);
 		if (text === null) continue;
 		const result = rewriteText(text);
