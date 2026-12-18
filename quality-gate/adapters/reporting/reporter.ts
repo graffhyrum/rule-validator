@@ -1,17 +1,26 @@
 import type { GateEvent, GateOutcome } from "../../policy/plan.ts";
-import { writeStepRowStateField } from "../../policy/step/step-result.ts";
+import type { StepOutcome } from "../../policy/step/step-result.ts";
 import { readStepIdentity } from "../../policy/step/step-result-view.ts";
 import { readGateEvent } from "../../policy/event-view.ts";
 import { readFailure, readGateOutcome } from "../../policy/plan-view.ts";
 import {
 	defaultNowNs,
-	formatKit,
-	readReporter,
+	formatDuration,
+	formatSummaryLine,
+	formatTtyFrame,
+	nextSpinnerIndex,
+	statusGlyph,
 	writeFailures,
-	type StepRowState,
 } from "./format.ts";
 
-export { readReporter };
+type StepRowState = {
+	id: string;
+	label: string;
+	kind: "concurrent" | "exclusive";
+	status: "pending" | "running" | StepOutcome["kind"] | "skipped";
+	startedAtNs?: number;
+	durationMs?: number;
+};
 
 export type ReporterMode = "quiet" | "tty" | "stream";
 
@@ -35,6 +44,15 @@ export type Reporter = {
 	readonly onEvent: (event: GateEvent) => void;
 	readonly dispose: () => void;
 };
+
+export function readReporter<T>(value: T) {
+	const view = value as {
+		readonly onEvent: T extends { onEvent?: infer V } ? V : never;
+		readonly dispose: T extends { dispose?: infer V } ? V : never;
+	};
+
+	return [view.onEvent, view.dispose] as [typeof view.onEvent, typeof view.dispose];
+}
 
 const CURSOR_HIDE = "\x1b[?25l";
 const CURSOR_SHOW = "\x1b[?25h";
@@ -79,7 +97,7 @@ export function createReporter(options: ReporterOptions = {}) {
 		const currentNs = nowNs();
 		const maxWidth = Math.max(20, (stream.columns ?? 80) - 1);
 
-		const frame = formatKit.formatTtyFrame({
+		const frame = formatTtyFrame({
 			rows,
 			gateStartedAtNs,
 			currentNs,
@@ -117,7 +135,7 @@ export function createReporter(options: ReporterOptions = {}) {
 			renderTty();
 
 			ticker = setInterval(() => {
-				spinnerIndex = formatKit.nextSpinnerIndex(spinnerIndex);
+				spinnerIndex = nextSpinnerIndex(spinnerIndex);
 
 				renderTty();
 			}, tickIntervalMs);
@@ -141,7 +159,7 @@ export function createReporter(options: ReporterOptions = {}) {
 			return;
 		}
 
-		const summaryLine = formatKit.formatSummaryLine(outcome, rows.length);
+		const summaryLine = formatSummaryLine(outcome, rows.length);
 
 		if (resolvedMode === "tty") {
 			renderTty(summaryLine);
@@ -182,9 +200,9 @@ export function createReporter(options: ReporterOptions = {}) {
 					const row = rowsById.get(readStepIdentity(event).id);
 
 					if (row !== undefined) {
-						writeStepRowStateField(row, "status", "running");
+						row.status = "running";
 
-						writeStepRowStateField(row, "startedAtNs", nowNs());
+						row.startedAtNs = nowNs();
 					}
 
 					if (resolvedMode === "tty") {
@@ -200,16 +218,16 @@ export function createReporter(options: ReporterOptions = {}) {
 					const row = rowsById.get(readStepIdentity(event).id);
 
 					if (row !== undefined) {
-						writeStepRowStateField(row, "status", readGateEvent(event).status);
+						row.status = readGateEvent(event).status;
 
-						writeStepRowStateField(row, "durationMs", readGateEvent(event).durationMs);
+						row.durationMs = readGateEvent(event).durationMs;
 					}
 
 					if (resolvedMode === "tty") {
 						renderTty();
 					} else if (resolvedMode === "stream") {
 						stream.write(
-							`${formatKit.statusGlyph(readGateEvent(event).status)} ${readStepIdentity(event).label} (${formatKit.formatDuration(readGateEvent(event).durationMs)})\n`,
+							`${statusGlyph(readGateEvent(event).status)} ${readStepIdentity(event).label} (${formatDuration(readGateEvent(event).durationMs)})\n`,
 						);
 					}
 
@@ -220,17 +238,15 @@ export function createReporter(options: ReporterOptions = {}) {
 					const row = rowsById.get(readStepIdentity(event).id);
 
 					if (row !== undefined) {
-						writeStepRowStateField(row, "status", "skipped");
+						row.status = "skipped";
 
-						writeStepRowStateField(row, "durationMs", 0);
+						row.durationMs = 0;
 					}
 
 					if (resolvedMode === "tty") {
 						renderTty();
 					} else if (resolvedMode === "stream") {
-						stream.write(
-							`${formatKit.statusGlyph("skipped")} ${readStepIdentity(event).label} (skipped)\n`,
-						);
+						stream.write(`${statusGlyph("skipped")} ${readStepIdentity(event).label} (skipped)\n`);
 					}
 
 					return;

@@ -37,17 +37,3 @@ export function readStepReport<T>(value: T) {
 		durationMs: view.durationMs,
 	};
 }
-
-export function readStepRowState<T>(value: T) {
-	const view = value as {
-		readonly status: T extends { status?: infer V } ? V : never;
-		readonly startedAtNs: T extends { startedAtNs?: infer V } ? V : never;
-		readonly durationMs: T extends { durationMs?: infer V } ? V : never;
-	};
-
-	return {
-		status: view.status,
-		startedAtNs: view.startedAtNs,
-		durationMs: view.durationMs,
-	};
-}

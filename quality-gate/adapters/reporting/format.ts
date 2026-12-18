@@ -1,6 +1,5 @@
 import type { GateOutcome } from "../../policy/plan.ts";
 import { readFailure, readGateOutcome } from "../../policy/plan-view.ts";
-import { ANSI_CYAN, ANSI_DIM, ANSI_GREEN, ANSI_RED, ANSI_RESET, ANSI_YELLOW } from "./ansi.ts";
 import { nsToMs } from "../process/time.ts";
 
 import type { StepOutcome } from "../../policy/step/step-result.ts";
@@ -8,69 +7,29 @@ import {
 	readStepIdentity,
 	readStepOutcome,
 	readStepReport,
-	readStepRowState,
 } from "../../policy/step/step-result-view.ts";
+
+const ANSI_RESET = "\x1b[0m";
+const ANSI_GREEN = "\x1b[32m";
+const ANSI_RED = "\x1b[31m";
+const ANSI_YELLOW = "\x1b[33m";
+const ANSI_CYAN = "\x1b[36m";
+const ANSI_DIM = "\x1b[90m";
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-type StepStatus = "pending" | "running" | StepOutcome["kind"] | "skipped";
+export type StepStatus = "pending" | "running" | StepOutcome["kind"] | "skipped";
 
-export type StepRowState = {
+type RowView = {
 	readonly id: string;
 	readonly label: string;
-	readonly kind: "concurrent" | "exclusive";
-	status: StepStatus;
-	startedAtNs?: number;
-	durationMs?: number;
+	readonly status: StepStatus;
+	readonly startedAtNs?: number;
+	readonly durationMs?: number;
 };
 
-export const formatKit = {
-	formatSummaryLine(outcome: GateOutcome, stepCount: number) {
-		return formatSummaryLine(outcome, stepCount);
-	},
-	nextSpinnerIndex(current: number) {
-		return nextSpinnerIndex(current);
-	},
-	formatLiveHeader(rows: readonly StepRowState[], elapsedMs: number) {
-		return formatLiveHeader(rows, elapsedMs);
-	},
-	formatTtyRow(input: {
-		readonly row: StepRowState;
-		readonly currentNs: number;
-		readonly spinnerIndex: number;
-		readonly maxWidth: number;
-		readonly useColor: boolean;
-	}) {
-		return formatTtyRow(input);
-	},
-	statusGlyph(status: Exclude<StepStatus, "running">) {
-		return statusGlyph(status);
-	},
-	formatDuration(ms: number) {
-		return formatDuration(ms);
-	},
-	clampText(text: string, maxWidth: number) {
-		return clampText(text, maxWidth);
-	},
-	nsToMs(ns: number) {
-		return nsToMs(ns);
-	},
-	formatTtyFrame(input: {
-		readonly rows: readonly StepRowState[];
-		readonly gateStartedAtNs: number;
-		readonly currentNs: number;
-		readonly spinnerIndex: number;
-		readonly maxWidth: number;
-		readonly useColor: boolean;
-		readonly renderedLineCount: number;
-		readonly finalSummary?: string;
-	}) {
-		return formatTtyFrame(input);
-	},
-};
-
-function formatTtyFrame(input: {
-	readonly rows: readonly StepRowState[];
+export function formatTtyFrame(input: {
+	readonly rows: readonly RowView[];
 	readonly gateStartedAtNs: number;
 	readonly currentNs: number;
 	readonly spinnerIndex: number;
@@ -105,7 +64,7 @@ function formatTtyFrame(input: {
 	return [`${moveUp}${body}`, lines.length] satisfies readonly [output: string, lineCount: number];
 }
 
-function formatSummaryLine(outcome: GateOutcome, stepCount: number) {
+export function formatSummaryLine(outcome: GateOutcome, stepCount: number) {
 	let passedCount = 0;
 
 	for (const step of readGateOutcome(outcome).steps) {
@@ -128,15 +87,15 @@ function formatSummaryLine(outcome: GateOutcome, stepCount: number) {
 	return `vet: ${readFailure(outcome).failures.length} failed, ${passedCount}/${totalCount} passed (${duration})`;
 }
 
-function nextSpinnerIndex(current: number) {
+export function nextSpinnerIndex(current: number) {
 	return (current + 1) % SPINNER_FRAMES.length;
 }
 
-function formatLiveHeader(rows: readonly StepRowState[], elapsedMs: number) {
+function formatLiveHeader(rows: readonly RowView[], elapsedMs: number) {
 	let doneCount = 0;
 
 	for (const row of rows) {
-		if (readStepRowState(row).status !== "pending" && readStepRowState(row).status !== "running") {
+		if (row.status !== "pending" && row.status !== "running") {
 			doneCount += 1;
 		}
 	}
@@ -145,13 +104,13 @@ function formatLiveHeader(rows: readonly StepRowState[], elapsedMs: number) {
 }
 
 function formatTtyRow(input: {
-	readonly row: StepRowState;
+	readonly row: RowView;
 	readonly currentNs: number;
 	readonly spinnerIndex: number;
 	readonly maxWidth: number;
 	readonly useColor: boolean;
 }) {
-	const glyph = rowGlyph(readStepRowState(input.row).status, input.spinnerIndex);
+	const glyph = rowGlyph(input.row.status, input.spinnerIndex);
 	const detail = rowDetail(input.row, input.currentNs);
 
 	const clamped = clampText(
@@ -161,7 +120,7 @@ function formatTtyRow(input: {
 
 	if (!input.useColor) return clamped;
 
-	return `${colorForStatus(readStepRowState(input.row).status)}${clamped}${ANSI_RESET}`;
+	return `${colorForStatus(input.row.status)}${clamped}${ANSI_RESET}`;
 }
 
 function rowGlyph(status: StepStatus, spinnerIndex: number) {
@@ -172,21 +131,21 @@ function rowGlyph(status: StepStatus, spinnerIndex: number) {
 	return statusGlyph(status);
 }
 
-function rowDetail(row: StepRowState, currentNs: number) {
-	if (readStepRowState(row).status === "pending") return "pending";
+function rowDetail(row: RowView, currentNs: number) {
+	if (row.status === "pending") return "pending";
 
-	if (readStepRowState(row).status === "skipped") return "skipped";
+	if (row.status === "skipped") return "skipped";
 
-	if (readStepRowState(row).status === "running") {
-		const startNs = readStepRowState(row).startedAtNs ?? currentNs;
+	if (row.status === "running") {
+		const startNs = row.startedAtNs ?? currentNs;
 
 		return formatDuration(nsToMs(currentNs - startNs));
 	}
 
-	return formatDuration(readStepRowState(row).durationMs ?? 0);
+	return formatDuration(row.durationMs ?? 0);
 }
 
-function statusGlyph(status: Exclude<StepStatus, "running">) {
+export function statusGlyph(status: Exclude<StepStatus, "running">) {
 	switch (status) {
 		case "pending":
 			return "·";
@@ -203,7 +162,7 @@ function statusGlyph(status: Exclude<StepStatus, "running">) {
 	}
 }
 
-function formatDuration(ms: number) {
+export function formatDuration(ms: number) {
 	const clamped = Number.isFinite(ms) && ms > 0 ? ms : 0;
 	const roundedMs = Math.round(clamped);
 
@@ -246,15 +205,6 @@ function clampText(text: string, maxWidth: number) {
 	if (maxWidth <= 3) return text.slice(0, maxWidth);
 
 	return `${text.slice(0, maxWidth - 3)}...`;
-}
-
-export function readReporter<T>(value: T) {
-	const view = value as {
-		readonly onEvent: T extends { onEvent?: infer V } ? V : never;
-		readonly dispose: T extends { dispose?: infer V } ? V : never;
-	};
-
-	return [view.onEvent, view.dispose] as [typeof view.onEvent, typeof view.dispose];
 }
 
 export function writeFailures(
