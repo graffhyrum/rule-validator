@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import type { StepOutcome } from "../policy/step/step-result.ts";
 import type { GateEvent, GateStep } from "../policy/plan.ts";
 import { runGate } from "./run-gate.ts";
-import { readStepIdentity, readStepOutcomeU1, readStepReportI1 } from "../policy/step/step-result-view.ts";
-import { readGateEventU0 } from "../policy/event-view.ts";
-import { readGateFailureBase, readGateOutcomeU0, readGateOutcomeU1I1, readGateOutcomeU3I1 } from "../policy/plan-view.ts";
+import { readStepIdentity, readStepOutcome, readStepReport } from "../policy/step/step-result-view.ts";
+import { readGateEvent } from "../policy/event-view.ts";
+import { readFailure, readGateOutcome } from "../policy/plan-view.ts";
 
 
 
@@ -36,16 +36,16 @@ test("runGate returns invalid-plan and emits gate:finished without running steps
   });
 
   expect(ran).toBe(false);
-  expect(readGateOutcomeU0(outcome)[0]).toBe(false);
-  if (!readGateOutcomeU0(outcome)[0]) {
-    expect(readGateOutcomeU1I1(outcome)[0]).toBe("invalid-plan");
-    if (readGateOutcomeU1I1(outcome)[0] === "invalid-plan") {
-      expect(readGateFailureBase(outcome)[0]).toBe(2);
-      expect(readGateOutcomeU3I1(outcome)[0]).toBe("cycle detected in step dependencies");
+  expect(readGateOutcome(outcome).ok).toBe(false);
+  if (!readGateOutcome(outcome).ok) {
+    expect(readFailure(outcome).reason).toBe("invalid-plan");
+    if (readFailure(outcome).reason === "invalid-plan") {
+      expect(readFailure(outcome).exitCode).toBe(2);
+      expect(readFailure(outcome).planError).toBe("cycle detected in step dependencies");
     }
   }
   expect(events).toHaveLength(1);
-  expect((() => { const _v = events[0]; return _v == null ? undefined : readGateEventU0(_v)[0]; })()).toBe("gate:finished");
+  expect((() => { const _v = events[0]; return _v == null ? undefined : readGateEvent(_v).type; })()).toBe("gate:finished");
 });
 
 test("runGate parallelizes independent steps, unlocks dependents before slow siblings, and isolates exclusive step", async () => {
@@ -136,10 +136,10 @@ test("runGate parallelizes independent steps, unlocks dependents before slow sib
   auditGate.resolve();
   const outcome = await gatePromise;
 
-  expect(readGateOutcomeU0(outcome)[0]).toBe(true);
+  expect(readGateOutcome(outcome).ok).toBe(true);
   expect(maxConcurrent).toBeGreaterThanOrEqual(2);
   expect(mutateStarted).toEqual(["active=0"]);
-  expect(readGateOutcomeU0(outcome)[3].map((s) => readStepIdentity(s)[0])).toEqual([
+  expect(readGateOutcome(outcome).steps.map((s) => readStepIdentity(s).id)).toEqual([
     "audit",
     "test",
     "coverage-threshold",
@@ -208,11 +208,11 @@ test("runGate fail-fast aborts sibling concurrent steps, skips dependents and ex
   expect(siblingAborted).toBe(true);
   expect(siblingCleanupFinished).toBe(true);
   expect(exclusiveRan).toBe(false);
-  expect(readGateOutcomeU0(outcome)[0]).toBe(false);
-  if (!readGateOutcomeU0(outcome)[0]) {
-    expect(readGateOutcomeU1I1(outcome)[0]).toBe("step-failed");
-    expect(readGateFailureBase(outcome)[0]).toBe(3);
-    expect(readGateFailureBase(outcome)[1]).toEqual([
+  expect(readGateOutcome(outcome).ok).toBe(false);
+  if (!readGateOutcome(outcome).ok) {
+    expect(readFailure(outcome).reason).toBe("step-failed");
+    expect(readFailure(outcome).exitCode).toBe(3);
+    expect(readFailure(outcome).failures).toEqual([
       {
         id: "lint",
         label: "lint",
@@ -222,7 +222,7 @@ test("runGate fail-fast aborts sibling concurrent steps, skips dependents and ex
       },
     ]);
   }
-  expect(readGateOutcomeU0(outcome)[3].map((s) => [readStepIdentity(s)[0], readStepReportI1(s)[0]])).toEqual([
+  expect(readGateOutcome(outcome).steps.map((s) => [readStepIdentity(s).id, readStepReport(s).status])).toEqual([
     ["lint", "failed"],
     ["test", "cancelled"],
     ["crap4ts", "skipped"],
@@ -260,12 +260,12 @@ test("runGate handles pre-aborted signal without starting any steps", async () =
   const outcome = await runGate(steps, { signal: controller.signal });
 
   expect(started).toBe(false);
-  expect(readGateOutcomeU0(outcome)[0]).toBe(false);
-  if (!readGateOutcomeU0(outcome)[0]) {
-    expect(readGateOutcomeU1I1(outcome)[0]).toBe("aborted");
-    expect(readGateFailureBase(outcome)[0]).toBe(130);
+  expect(readGateOutcome(outcome).ok).toBe(false);
+  if (!readGateOutcome(outcome).ok) {
+    expect(readFailure(outcome).reason).toBe("aborted");
+    expect(readFailure(outcome).exitCode).toBe(130);
   }
-  expect(readGateOutcomeU0(outcome)[3].map((s) => readStepReportI1(s)[0])).toEqual(["skipped", "skipped"]);
+  expect(readGateOutcome(outcome).steps.map((s) => readStepReport(s).status)).toEqual(["skipped", "skipped"]);
 });
 
 test("runGate awaits exclusive step restore completion on abort before returning", async () => {
@@ -308,11 +308,11 @@ test("runGate awaits exclusive step restore completion on abort before returning
 
   expect(restored).toBe(true);
   expect(secondExclusiveRan).toBe(false);
-  expect(readGateOutcomeU0(outcome)[0]).toBe(false);
-  if (!readGateOutcomeU0(outcome)[0]) {
-    expect(readGateOutcomeU1I1(outcome)[0]).toBe("aborted");
+  expect(readGateOutcome(outcome).ok).toBe(false);
+  if (!readGateOutcome(outcome).ok) {
+    expect(readFailure(outcome).reason).toBe("aborted");
   }
-  expect(readGateOutcomeU0(outcome)[3].map((s) => [readStepIdentity(s)[0], readStepReportI1(s)[0]])).toEqual([
+  expect(readGateOutcome(outcome).steps.map((s) => [readStepIdentity(s).id, readStepReport(s).status])).toEqual([
     ["lint", "passed"],
     ["mutate4ts", "cancelled"],
     ["after-mutate", "skipped"],
@@ -333,10 +333,10 @@ test("runGate converts unexpected step rejection into failed step outcome", asyn
   ];
 
   const outcome = await runGate(steps);
-  expect(readGateOutcomeU0(outcome)[0]).toBe(false);
-  if (!readGateOutcomeU0(outcome)[0]) {
-    expect(readGateOutcomeU1I1(outcome)[0]).toBe("step-failed");
-    expect((() => { const _v = readGateFailureBase(outcome)[1][0]; return _v == null ? undefined : readStepOutcomeU1(_v)[2]; })()).toContain("unexpected boom");
+  expect(readGateOutcome(outcome).ok).toBe(false);
+  if (!readGateOutcome(outcome).ok) {
+    expect(readFailure(outcome).reason).toBe("step-failed");
+    expect((() => { const _v = readFailure(outcome).failures[0]; return _v == null ? undefined : readStepOutcome(_v).stderr; })()).toContain("unexpected boom");
   }
 });
 

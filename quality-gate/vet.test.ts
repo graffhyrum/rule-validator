@@ -3,7 +3,7 @@ import { capture, runCommandStep , readCaptureResultU0, readCaptureResultU1} fro
 import { checkCoverageThreshold } from "./checks/coverage-gate.ts";
 import { validateStepGraph } from "./policy/plan.ts";
 import { parseVetArgs, VET_STEPS } from "./vet.ts";
-import { readStepOutcomeU0, readStepOutcomeU1 } from "./policy/step/step-result-view.ts";
+import { readStepOutcome } from "./policy/step/step-result-view.ts";
 
 
 test("parseVetArgs parses run, quiet, help, and rejects unknown flags", () => {
@@ -67,10 +67,10 @@ test("capture returns pre-aborted result without spawning and spawn-error for mi
   const spawnError = await runCommandStep([
     "definitely-nonexistent-command-xyz-999",
   ]);
-  expect(readStepOutcomeU0(spawnError)[0]).toBe("failed");
-  if (readStepOutcomeU0(spawnError)[0] === "failed") {
-    expect(readStepOutcomeU1(spawnError)[0]).toBe(127);
-    expect(readStepOutcomeU1(spawnError)[2].length).toBeGreaterThan(0);
+  expect(readStepOutcome(spawnError).kind).toBe("failed");
+  if (readStepOutcome(spawnError).kind === "failed") {
+    expect(readStepOutcome(spawnError).exitCode).toBe(127);
+    expect(readStepOutcome(spawnError).stderr.length).toBeGreaterThan(0);
   }
 });
 

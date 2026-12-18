@@ -1,9 +1,5 @@
 import type { StepOutcome } from "./step/step-result.ts";
-import {
-	readStepOutcomeU0,
-	readStepOutcomeU1,
-	readStepOutcomeU2,
-} from "./step/step-result-view.ts";
+import { readStepOutcome } from "./step/step-result-view.ts";
 
 export type InterruptSignal = "SIGINT" | "SIGTERM";
 
@@ -27,19 +23,19 @@ export function signalExitCode(signal: InterruptSignal) {
 }
 
 export function planStepExit(outcome: StepOutcome, label?: string) {
-	const kind = readStepOutcomeU0(outcome)[0];
+	const kind = readStepOutcome(outcome).kind;
 
 	switch (kind) {
 		case "passed":
 			return { code: EXIT_CODES.ok, stdout: "", stderr: "" } satisfies ExitPlan;
 		case "failed":
 			return {
-				code: readStepOutcomeU1(outcome)[0],
+				code: readStepOutcome(outcome).exitCode,
 				...(label === undefined
 					? {}
-					: { header: `${label} failed (exit ${readStepOutcomeU1(outcome)[0]})\n` }),
-				stdout: readStepOutcomeU1(outcome)[1],
-				stderr: readStepOutcomeU1(outcome)[2],
+					: { header: `${label} failed (exit ${readStepOutcome(outcome).exitCode})\n` }),
+				stdout: readStepOutcome(outcome).stdout,
+				stderr: readStepOutcome(outcome).stderr,
 			} satisfies ExitPlan;
 		case "cancelled":
 			return {
@@ -47,8 +43,8 @@ export function planStepExit(outcome: StepOutcome, label?: string) {
 				...(label === undefined
 					? {}
 					: { header: `${label} failed (exit ${EXIT_CODES.aborted})\n` }),
-				stdout: readStepOutcomeU2(outcome)[0],
-				stderr: readStepOutcomeU2(outcome)[1],
+				stdout: readStepOutcome(outcome).stdout,
+				stderr: readStepOutcome(outcome).stderr,
 			} satisfies ExitPlan;
 		default: {
 			const missed: never = kind;

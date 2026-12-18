@@ -5,8 +5,8 @@ import type { GateStep } from "./policy/plan.ts";
 import { runGate } from "./use-cases/run-gate.ts";
 import { createReporter, readReporter } from "./adapters/reporting/reporter.ts";
 import type { StepOutcome } from "./policy/step/step-result.ts";
-import { readGateOutcomeU0 } from "./policy/plan-view.ts";
-import { readStepOutcomeU0 } from "./policy/step/step-result-view.ts";
+import { readGateOutcome } from "./policy/plan-view.ts";
+import { readStepOutcome } from "./policy/step/step-result-view.ts";
 
 export type ConcurrentVetStepId =
 	| "fmt"
@@ -97,7 +97,7 @@ export const VET_STEPS = [
 async function runTestsWithCoverage(signal: AbortSignal) {
 	const tests: StepOutcome = await runCoverageTests(signal);
 
-	if (readStepOutcomeU0(tests)[0] !== "passed") return tests;
+	if (readStepOutcome(tests).kind !== "passed") return tests;
 
 	return checkCoverageThreshold(signal);
 }
@@ -139,7 +139,7 @@ async function main() {
 					onEvent: readReporter(reporter)[0],
 				});
 
-				process.exitCode = signalGuard.terminationCode() ?? readGateOutcomeU0(outcome)[1];
+				process.exitCode = signalGuard.terminationCode() ?? readGateOutcome(outcome).exitCode;
 			} finally {
 				signalGuard.detach();
 

@@ -7,16 +7,16 @@ export function readConcurrentStep<T>(value: T) {
 		readonly run: T extends { run?: infer V } ? V : never;
 	};
 
-	return [view.kind, view.id, view.label, view.after, view.run] as [
-		typeof view.kind,
-		typeof view.id,
-		typeof view.label,
-		typeof view.after,
-		typeof view.run,
-	];
+	return {
+		kind: view.kind,
+		id: view.id,
+		label: view.label,
+		after: view.after,
+		run: view.run,
+	};
 }
 
-export function readGateOutcomeU0<T>(value: T) {
+export function readGateOutcome<T>(value: T) {
 	const view = value as {
 		readonly ok: T extends { ok?: infer V } ? V : never;
 		readonly exitCode: T extends { exitCode?: infer V } ? V : never;
@@ -24,35 +24,26 @@ export function readGateOutcomeU0<T>(value: T) {
 		readonly steps: T extends { steps?: infer V } ? V : never;
 	};
 
-	return [view.ok, view.exitCode, view.totalDurationMs, view.steps] as [
-		typeof view.ok,
-		typeof view.exitCode,
-		typeof view.totalDurationMs,
-		typeof view.steps,
-	];
+	return {
+		ok: view.ok,
+		exitCode: view.exitCode,
+		totalDurationMs: view.totalDurationMs,
+		steps: view.steps,
+	};
 }
 
-export function readGateOutcomeU1I1<T>(value: T) {
+export function readFailure<T>(value: T) {
 	const view = value as {
 		readonly reason: T extends { reason?: infer V } ? V : never;
-	};
-
-	return [view.reason] as [typeof view.reason];
-}
-
-export function readGateOutcomeU3I1<T>(value: T) {
-	const view = value as {
+		readonly exitCode: T extends { exitCode?: infer V } ? V : never;
+		readonly failures: T extends { failures?: infer V } ? V : never;
 		readonly planError: T extends { planError?: infer V } ? V : never;
 	};
 
-	return [view.planError] as [typeof view.planError];
-}
-
-export function readGateFailureBase<T>(value: T) {
-	const view = value as {
-		readonly exitCode: T extends { exitCode?: infer V } ? V : never;
-		readonly failures: T extends { failures?: infer V } ? V : never;
+	return {
+		reason: view.reason,
+		exitCode: view.exitCode,
+		failures: view.failures,
+		planError: view.planError,
 	};
-
-	return [view.exitCode, view.failures] as [typeof view.exitCode, typeof view.failures];
 }
