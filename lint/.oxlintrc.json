@@ -2,15 +2,6 @@
 	"ignorePatterns": ["benchmark/corpus/**", "benchmark/results/**"],
 	"jsPlugins": ["./plugin.ts"],
 	"plugins": ["typescript"],
-	"categories": {
-		"correctness": "off",
-		"suspicious": "off",
-		"pedantic": "off",
-		"perf": "off",
-		"style": "off",
-		"restriction": "off",
-		"nursery": "off"
-	},
 	"rules": {
 		"typescript/no-non-null-assertion": "error",
 		"rv/no-wait-for-timeout": "error",
