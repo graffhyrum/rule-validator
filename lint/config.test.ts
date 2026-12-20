@@ -22,6 +22,12 @@ const { ruleValidatorConfig } = (await import("./config.mjs")) as {
 
 const configs = [jsonConfig, jsoncConfig, ruleValidatorConfig];
 
+const declaration = await Bun.file(join(lintDir, "config.d.mts")).text();
+
+it("config object ships a type declaration for strict consumers", () => {
+	expect(declaration).toMatch(/export declare const ruleValidatorConfig:\s*OxlintConfig;/);
+});
+
 it("shipped configs do not silently disable native oxlint categories", () => {
 	for (const config of configs) {
 		expect(config).not.toHaveProperty("categories");

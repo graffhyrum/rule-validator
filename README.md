@@ -5,7 +5,7 @@ editing, at commit, and in the quality gate.
 
 ## Use it in a project
 
-Add the rule pack to a repository that uses Bun or oxlint.
+Add the rule pack to a repository that uses Bun.
 
 ```bash
 bun add -d @graffhyrum/rule-validator oxlint
@@ -45,8 +45,8 @@ instead of replacing the file. Keep your own rules and native categories as
 they are. Rules you set in your own config override the pack, which does not
 disable any oxlint category.
 
-Run `bun lint` or `oxlint` the way you already do. Your config loads the pack
-automatically.
+Run `bun lint --no-script` directly, or set your `lint` script to
+`bun lint --no-script`. Bun is required to load the pack's TypeScript plugin.
 
 The pack enables `typescript/no-non-null-assertion` and eleven `rv/*` rules.
 Every finding is an error. The `rv/*` rules inspect syntax and bindings, so they
@@ -117,5 +117,5 @@ rule. `benchmark/generate-corpus.ts` writes a deterministic dirty corpus, and
 
 The package no longer ships a CLI, baselines, a `doctor` command, or the two
 JSON report formats. Consumers that called `rule-validator --files-from` must
-extend the pack from their own oxlint config as shown above, run `bun lint <files>`,
-and handle their own baseline policy.
+extend the pack from their own oxlint config as shown above, run
+`bun lint --no-script <files>`, and handle their own baseline policy.
