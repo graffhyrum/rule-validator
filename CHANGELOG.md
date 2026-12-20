@@ -1,5 +1,15 @@
 # @graffhyrum/rule-validator
 
+## 2.2.0
+
+### Minor Changes
+
+- af21cac: Ship the rule pack as a JSON config, a JSONC config, and a config object for `oxlint.config.ts`. Consumers extend or import the form that matches their config file. No shipped form disables native oxlint categories.
+
+### Patch Changes
+
+- 7f18510: Update Typescript and minimatch
+
 ## 2.1.0
 
 ### Minor Changes
