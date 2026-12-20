@@ -5,7 +5,7 @@ editing, at commit, and in the quality gate.
 
 ## Use it in a project
 
-Add the rule pack to a repository that uses Bun or oxlint.
+Add the rule pack to a repository that uses Bun.
 
 ```bash
 bun add -d @graffhyrum/rule-validator oxlint
@@ -45,8 +45,8 @@ instead of replacing the file. Keep your own rules and native categories as
 they are. Rules you set in your own config override the pack, which does not
 disable any oxlint category.
 
-Run `bun lint` or `oxlint` the way you already do. Your config loads the pack
-automatically.
+Run `bun lint` the way you already do. Bun is required to load the pack's
+TypeScript plugin.
 
 The pack enables `typescript/no-non-null-assertion` and eleven `rv/*` rules.
 Every finding is an error. The `rv/*` rules inspect syntax and bindings, so they
