@@ -1,5 +1,9 @@
 import { spawn } from "../quality-gate/adapters/process/command.ts";
 
+if (import.meta.main) {
+	process.exit(await main());
+}
+
 async function main() {
 	if (!(await Bun.file(".git").exists())) return 0;
 
@@ -9,8 +13,4 @@ async function main() {
 	});
 
 	return proc.exited;
-}
-
-if (import.meta.main) {
-	process.exit(await main());
 }
