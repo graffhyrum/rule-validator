@@ -5,14 +5,14 @@
 	"rules": {
 		"no-void": "error",
 		"max-params": ["error", { "max": 3 }],
-		"no-unused-vars": "warn",
-		"typescript/no-non-null-assertion": "warn",
+		"no-unused-vars": "error",
+		"typescript/no-non-null-assertion": "error",
 		"prefer-template": "warn",
 		"eslint/no-nested-ternary": "error",
 		"no-else-return": "error",
 		"yoda": "error",
 		"typescript/prefer-for-of": "error",
-		"typescript/no-explicit-any": "warn",
+		"typescript/no-explicit-any": "error",
 		"no-var": "error",
 		"landmines/package-scripts": ["warn", { "allow": { "package.json": 13 } }],
 	},
@@ -27,4 +27,7 @@
 		"**/__fixtures__",
 		".mcp_data",
 	],
+	"options": {
+		"maxWarnings": 0,
+	},
 }
