@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { minimatch } from "minimatch";
-import { spawn } from "../adapters/process/command.ts";
+import { runHookCommand, spawn } from "../adapters/process/command.ts";
 import { elapsedMs } from "../adapters/process/time.ts";
 import { appendMetric } from "../adapters/reporting/metrics.ts";
 
@@ -63,13 +63,13 @@ async function checkFiles(files: readonly string[]) {
 			? ["bun", "fmt", "--no-script", "--check"]
 			: ["bun", "fmt", "--no-script", "--check", ...checks.formatFiles()];
 
-		const code = await run(fmtCommand);
+		const code = await runHookCommand(fmtCommand);
 
 		if (code !== 0) return { code, failedStep: "fmt" };
 	}
 
 	if (checks.sourceFiles().length > 0) {
-		const code = await run([
+		const code = await runHookCommand([
 			"bun",
 			"lint",
 			"--no-script",
@@ -94,7 +94,7 @@ async function checkLists(sourceFiles: readonly string[], stepdownFiles: readonl
 		const scanned = sourceFiles.filter(inScope);
 
 		if (scanned.length > 0) {
-			const code = await run([
+			const code = await runHookCommand([
 				"bun",
 				"lint",
 				"--no-script",
@@ -111,7 +111,7 @@ async function checkLists(sourceFiles: readonly string[], stepdownFiles: readonl
 
 			await Bun.write(list, `${stepdownFiles.join("\n")}\n`);
 
-			const code = await run(["stepdown-rule", "analyze", "--files-from", list]);
+			const code = await runHookCommand(["stepdown-rule", "analyze", "--files-from", list]);
 
 			if (code !== 0) return { code, failedStep: "stepdown" };
 		}
@@ -255,17 +255,6 @@ async function record(input: {
 		exitCode: input.exitCode,
 		failedStep: input.failedStep,
 	});
-}
-
-async function run(argv: readonly string[]) {
-	const proc = spawn(argv, {
-		stdout: "inherit",
-		stderr: "inherit",
-		stdin: "inherit",
-		env: undefined,
-	});
-
-	return proc.exited;
 }
 
 function inScope(file: string) {
