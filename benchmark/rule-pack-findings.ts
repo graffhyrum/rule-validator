@@ -12,7 +12,7 @@ export interface Diagnostic {
 
 export type FindingsRunner = (rels: readonly string[]) => Promise<readonly Diagnostic[]>;
 
-async function defaultRunner(rels: readonly string[]): Promise<readonly Diagnostic[]> {
+function defaultRunner(rels: readonly string[]) {
 	const run = Bun.spawnSync(
 		["bunx", "oxlint", "-c", "lint/.oxlintrc.json", "--format", "json", ...rels],
 		{ cwd: ROOT, stdout: "pipe", stderr: "pipe" },
@@ -26,7 +26,7 @@ async function defaultRunner(rels: readonly string[]): Promise<readonly Diagnost
 		diagnostics: Diagnostic[];
 	};
 
-	return report.diagnostics;
+	return Promise.resolve(report.diagnostics);
 }
 
 export async function readRulePackFindings(
@@ -34,6 +34,7 @@ export async function readRulePackFindings(
 	runner: FindingsRunner = defaultRunner,
 ) {
 	const diagnostics = await runner(rels);
+
 	const pairs = new Set<string>();
 	const byFile = new Map<string, Set<string>>();
 	const byRule = new Map<string, number>();
@@ -63,19 +64,19 @@ export async function readRulePackFindings(
 	}
 
 	return {
-		pairs(): ReadonlySet<string> {
+		pairs() {
 			return pairs;
 		},
-		rulesFor(file: string): readonly string[] {
-			return [...(byFile.get(file) ?? [])].sort();
+		rulesFor(file: string) {
+			return [...(byFile.get(file) ?? [])].sort((a, b) => a.localeCompare(b));
 		},
-		has(file: string): boolean {
+		has(file: string) {
 			return byFile.has(file);
 		},
-		count(): number {
+		count() {
 			return pairs.size;
 		},
-		countFor(rule: string): number {
+		countFor(rule: string) {
 			return byRule.get(rule) ?? 0;
 		},
 	};
