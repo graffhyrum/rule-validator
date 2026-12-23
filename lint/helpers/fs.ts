@@ -5,12 +5,10 @@ import type {
 	ImportDeclarationNode,
 	ImportSpecifierNode,
 	MemberExpressionNode,
-	ObjectExpressionNode,
 	ObjectPatternNode,
 	ProgramNode,
 	PropertyNode,
 	RuleContext,
-	TSAsExpressionNode,
 	TSExternalModuleReferenceNode,
 	TSImportEqualsDeclarationNode,
 	VariableDeclaratorNode,
@@ -18,6 +16,9 @@ import type {
 } from "../oxlint-types.d.ts";
 import { exportedName, FS_MODULES, propertyName } from "./ast.ts";
 import { isImportSpecifierNode, isNode, isStringLiteral } from "./guards.ts";
+import { fsMessage, hasFsTrigger, shouldSkipFsCall } from "./fs-triggers.ts";
+
+export { fsMessage, shouldSkipFsCall };
 
 type FsKind = "fs" | "fs-promises";
 
@@ -26,18 +27,6 @@ interface FsBindings {
 	namedLocals: Map<string, string>;
 	promisesAliases: Set<string>;
 }
-
-const REPLACEABLE_FS: ReadonlySet<string> = new Set([
-	"readFile",
-	"readFileSync",
-	"writeFile",
-	"writeFileSync",
-	"existsSync",
-	"unlink",
-	"unlinkSync",
-	"copyFile",
-	"copyFileSync",
-]);
 
 export function createFsVisitors(context: RuleContext): Visitor {
 	const bindings: FsBindings = {
@@ -118,12 +107,12 @@ function recordFsDeclarator(bindings: FsBindings, declarator: AstNode): void {
 	}
 }
 
-function resolveFsCall(call: CallExpressionNode, bindings: FsBindings): string | undefined {
+export function resolveFsCall(call: CallExpressionNode, bindings: FsBindings): string | undefined {
 	const callee = call.callee;
 	if (isNode<IdentifierNode>(callee, "Identifier")) return bindings.namedLocals.get(callee.name);
 	if (!isNode<MemberExpressionNode>(callee, "MemberExpression")) return undefined;
 	const symbol = propertyName(callee);
-	if (!symbol || !REPLACEABLE_FS.has(symbol)) return undefined;
+	if (!symbol || !hasFsTrigger(symbol)) return undefined;
 	const object = callee.object;
 	if (isRequireFs(object)) return symbol;
 	if (isNode<IdentifierNode>(object, "Identifier")) {
@@ -142,35 +131,6 @@ function resolveFsCall(call: CallExpressionNode, bindings: FsBindings): string |
 		if (isRequireFs(root)) return symbol;
 	}
 	return undefined;
-}
-
-function shouldSkipFsCall(symbol: string, call: CallExpressionNode): boolean {
-	if (symbol === "writeFile" || symbol === "writeFileSync") {
-		for (const arg of call.arguments) {
-			const flag = objectPropertyString(arg, "flag", false);
-			if (flag !== undefined && (flag.startsWith("a") || flag.includes("x"))) return true;
-		}
-		return false;
-	}
-	if (symbol === "copyFile" || symbol === "copyFileSync") {
-		return call.arguments.length > 2;
-	}
-	if (symbol === "readFile" || symbol === "readFileSync") {
-		const encoding = encodingOf(call);
-		return encoding === "base64" || encoding === "hex";
-	}
-	return false;
-}
-
-function fsMessage(symbol: string, call: CallExpressionNode): string {
-	if (symbol === "readFile" || symbol === "readFileSync") {
-		const encoding = encodingOf(call);
-		if (encoding === "utf8" || encoding === "utf-8") {
-			return `Prefer Bun.file(path).text() over ${symbol} for UTF-8 reads.`;
-		}
-		return `Prefer Bun.file(path).bytes() over ${symbol}.`;
-	}
-	return `Prefer Bun over ${symbol}.`;
 }
 
 function recordFsSpecifier(bindings: FsBindings, spec: ImportSpecifierNode, kind: FsKind): void {
@@ -205,13 +165,6 @@ function isRequireFs(node: AstNode | undefined): boolean {
 	return spec !== undefined && FS_MODULES.has(spec);
 }
 
-function encodingOf(call: CallExpressionNode): string | undefined {
-	const second = call.arguments[1];
-	if (!second) return undefined;
-	if (isStringLiteral(second)) return second.value.toLowerCase();
-	return objectPropertyString(second, "encoding");
-}
-
 function moduleKind(specifier: string | undefined): FsKind | undefined {
 	if (specifier === undefined || !FS_MODULES.has(specifier)) return undefined;
 	return specifier.endsWith("promises") ? "fs-promises" : "fs";
@@ -226,25 +179,9 @@ function recordExportedBinding(
 	if (exported === "promises" && kind === "fs") {
 		bindings.promisesAliases.add(local);
 		bindings.moduleLocals.set(local, "fs-promises");
-	} else if (typeof exported === "string" && REPLACEABLE_FS.has(exported)) {
+	} else if (typeof exported === "string" && hasFsTrigger(exported)) {
 		bindings.namedLocals.set(local, exported);
 	}
-}
-
-function objectPropertyString(
-	object: AstNode | undefined,
-	wanted: string,
-	lowercase = true,
-): string | undefined {
-	if (!isNode<ObjectExpressionNode>(object, "ObjectExpression")) return undefined;
-	for (const prop of object.properties) {
-		if (!isNode<PropertyNode>(prop, "Property")) continue;
-		const key = exportedName(prop.key);
-		if (key !== wanted) continue;
-		const value = unwrapAs(prop.value);
-		if (isStringLiteral(value)) return lowercase ? value.value.toLowerCase() : value.value;
-	}
-	return undefined;
 }
 
 function requireSpecifier(node: AstNode | undefined): string | undefined {
@@ -254,10 +191,4 @@ function requireSpecifier(node: AstNode | undefined): string | undefined {
 	const first = node.arguments[0];
 	if (!isStringLiteral(first)) return undefined;
 	return first.value;
-}
-
-function unwrapAs(node: AstNode | undefined): AstNode | undefined {
-	let current = node;
-	while (isNode<TSAsExpressionNode>(current, "TSAsExpression")) current = current.expression;
-	return current;
 }

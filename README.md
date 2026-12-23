@@ -69,6 +69,42 @@ do not call the type checker.
 | `prefer-bun-file-io`        | Replaceable `node:fs` calls with no Bun-incompatible flags                     |
 | `type-predicate-name`       | Guards not named `is*` or `has*`, assertions not named with those or `assert*` |
 
+## `prefer-bun-file-io` trigger table
+
+`lint/helpers/fs.ts` owns the single trigger table used by the rule, its
+diagnostics, and the tests below. A call fires only when a differential probe
+against the pinned Bun runtime measured a behavior-preserving replacement for
+its argument shape. All Bun replacements are asynchronous, so sync `node:fs`
+callers must `await` them.
+
+| Symbol          | Bun replacement                                                                         | Static guard (skip when)                               |
+| --------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `readFile`      | `Bun.file(path).text()` for UTF-8, else `Bun.file(path).bytes()`                        | encoding other than `utf8`/`utf-8`, or a `flag` option |
+| `readFileSync`  | `Bun.file(path).text()` for UTF-8, else `Bun.file(path).bytes()`                        | encoding other than `utf8`/`utf-8`, or a `flag` option |
+| `writeFile`     | `Bun.write(path, data, { createPath: false })`                                          | `flag` other than `w`, `mode`, or non-UTF-8 `encoding` |
+| `writeFileSync` | `Bun.write(path, data, { createPath: false })`                                          | `flag` other than `w`, `mode`, or non-UTF-8 `encoding` |
+| `existsSync`    | `Bun.file(path).stat()` with `ENOENT -> false` (`Bun.file(path).exists()` is file-only) | none                                                   |
+| `unlink`        | `Bun.file(path).delete()`                                                               | none                                                   |
+| `unlinkSync`    | `Bun.file(path).delete()`                                                               | none                                                   |
+| `copyFile`      | `Bun.write(dest, Bun.file(src))`                                                        | more than 2 arguments (copy flags)                     |
+| `copyFileSync`  | `Bun.write(dest, Bun.file(src))`                                                        | more than 2 arguments (copy flags)                     |
+| `stat`          | `Bun.file(path).stat()`                                                                 | none                                                   |
+| `statSync`      | `Bun.file(path).stat()`                                                                 | none                                                   |
+
+`{ createPath: false }` keeps Node's `ENOENT` when the parent directory is
+missing; `Bun.write` creates parent directories by default. `Bun.write`'s
+`mode` option applies when the input is a `BunFile`, not a string, which is why
+`mode` options on `writeFile` are skipped. `Bun.file(path).exists()` returns
+`false` for directories and symlinks to directories, so `existsSync` advice
+uses `stat()` with an `ENOENT` guard.
+
+Bun's own docs say to use `node:fs` for directories (`Bun's implementation of
+node:fs is fast`), so directory APIs are not triggers. Probes against
+`Bun.Glob`, `lstatSync`, `rm`, and `realpathSync` found behavior differences:
+`Bun.Glob` omits dotfiles by default, `Bun.file().stat()` follows symlinks,
+`Bun.file().delete()` reports `EISDIR` where `rm` reports `ERR_FS_EISDIR`, and
+`stat()` cannot substitute for `realpath()`.
+
 ## Edit hook
 
 This repo checks every file an agent writes. `.cursor/hooks.json` runs

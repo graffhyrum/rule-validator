@@ -22,11 +22,24 @@ function defaultRunner(rels: readonly string[]) {
 		throw new Error(new TextDecoder().decode(run.stderr));
 	}
 
-	const report = JSON.parse(new TextDecoder().decode(run.stdout)) as {
-		diagnostics: Diagnostic[];
-	};
+	let report: { diagnostics: Diagnostic[] };
+
+	try {
+		report = JSON.parse(new TextDecoder().decode(run.stdout)) as { diagnostics: Diagnostic[] };
+	} catch (error) {
+		const stderr = new TextDecoder().decode(run.stderr);
+
+		throw new Error(`oxlint output was not valid JSON: ${stderr}`, { cause: error });
+	}
 
 	return Promise.resolve(report.diagnostics);
+}
+
+function relativePath(filename: string) {
+	const path = filename.startsWith("file://") ? new URL(filename).pathname : filename;
+	const prefix = `${ROOT}/`;
+
+	return path.startsWith(prefix) ? path.slice(prefix.length) : path;
 }
 
 export async function readRulePackFindings(
@@ -42,19 +55,24 @@ export async function readRulePackFindings(
 	for (const diagnostic of diagnostics) {
 		const rule = CANONICAL_RULE_IDS[diagnostic.code];
 
-		if (rule === undefined) throw new Error(`unexpected rule id ${diagnostic.code}`);
+		if (rule === undefined) {
+			if (diagnostic.code.startsWith("eslint(")) continue;
 
-		const key = `${diagnostic.filename}|${rule}`;
+			throw new Error(`unexpected rule id ${diagnostic.code}`);
+		}
+
+		const rel = relativePath(diagnostic.filename);
+		const key = `${rel}|${rule}`;
 
 		if (pairs.has(key)) continue;
 
 		pairs.add(key);
 
-		const rules = byFile.get(diagnostic.filename) ?? new Set<string>();
+		const rules = byFile.get(rel) ?? new Set<string>();
 
 		rules.add(rule);
 
-		byFile.set(diagnostic.filename, rules);
+		byFile.set(rel, rules);
 
 		byRule.set(rule, (byRule.get(rule) ?? 0) + 1);
 	}

@@ -1,0 +1,26 @@
+{
+	"fs-aliases": [
+		"import { readFileSync as rf } from \"node:fs\";",
+		"import * as fs from \"fs\";",
+		"import { promises as fsp } from \"fs\";",
+		"const { readFileSync } = require(\"fs\");",
+		"",
+		"const unit = \"__TAG__\";",
+		"const aliased = rf(\"p\");",
+		"const namespaced = fs.readFileSync(\"p\");",
+		"const promised = fsp.readFile(\"p\");",
+		"const destructured = readFileSync(\"p\");"
+	],
+	"fs-default": [
+		"import fs from \"node:fs\";",
+		"",
+		"const unit = \"__TAG__\";",
+		"const imported = fs.readFileSync(\"p\");"
+	],
+	"fs-import-equals": [
+		"import fs = require(\"fs\");",
+		"",
+		"const unit = \"__TAG__\";",
+		"const imported = fs.readFileSync(\"p\");"
+	]
+}

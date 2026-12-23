@@ -1,0 +1,3 @@
+{
+  "existsNamespace": "import * as fs from \"fs\";\nfs.existsSync(\"path\");"
+}

@@ -1,5 +1,11 @@
-import { describe, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { RuleTester } from "oxlint/plugins-dev";
+import {
+	FS_TRIGGER_REPLACEMENTS,
+	FS_TRIGGER_SYMBOLS,
+	fsMessage,
+	type FsCallShape,
+} from "./helpers/fs-triggers.ts";
 import plugin, { type RuleName } from "./plugin.ts";
 
 interface TestCase {
@@ -7,6 +13,10 @@ interface TestCase {
 	readonly valid: string;
 	readonly invalid: string;
 }
+
+const FIXTURES = (await Bun.file(new URL("./fixtures/cases.json", import.meta.url)).json()) as {
+	readonly existsNamespace: string;
+};
 
 RuleTester.describe = describe;
 const runTest = (name: string, testFn: () => void): void => {
@@ -88,7 +98,7 @@ const bindingCases = [
 	},
 	{
 		rule: "prefer-bun-file-io",
-		invalid: "import * as fs from \"fs\";\nfs.existsSync(\"path\");",
+		invalid: FIXTURES.existsNamespace,
 		valid: "import fs = require(\"fs\");\nawait Bun.file(\"path\").text(); void fs;",
 	},
 	{
@@ -108,9 +118,77 @@ const bindingCases = [
 	},
 ] as const satisfies readonly TestCase[];
 
+const guardCases = [
+	{
+		invalid: "readFileSync(\"path\", \"utf8\");",
+		valid: [
+			"readFileSync(\"path\", \"latin1\");",
+			"readFileSync(\"path\", \"utf16le\");",
+			"readFileSync(\"path\", \"base64\");",
+			"readFileSync(\"path\", { encoding: \"hex\" });",
+			"readFileSync(\"path\", { flag: \"r+\" });",
+		],
+	},
+	{
+		invalid: "writeFile(\"path\", \"data\", { flag: \"w\" });",
+		valid: [
+			"writeFile(\"path\", \"data\", { flag: \"a\" });",
+			"writeFile(\"path\", \"data\", { flag: \"ax\" });",
+			"writeFile(\"path\", \"data\", { flag: \"wx\" });",
+			"writeFile(\"path\", \"data\", { mode: 0o755 });",
+			"writeFile(\"path\", \"data\", { encoding: \"latin1\" });",
+		],
+	},
+	{
+		invalid: "copyFileSync(\"a\", \"b\");",
+		valid: ["copyFileSync(\"a\", \"b\", 1);"],
+	},
+	{
+		invalid: "stat(\"path\");",
+		valid: ["lstat(\"path\");", "lstatSync(\"path\");", "readdirSync(\"path\");", "rmSync(\"path\");"],
+	},
+	{
+		invalid: "statSync(\"path\");",
+		valid: ["lstatSync(\"path\");", "readdirSync(\"path\");", "rmSync(\"path\");"],
+	},
+] as const;
+
 for (const testCase of [...cases, ...bindingCases]) {
 	tester.run(testCase.rule, plugin.rules[testCase.rule], {
 		valid: [testCase.valid],
 		invalid: [{ code: testCase.invalid, errors: 1 }],
 	});
 }
+
+for (const group of guardCases) {
+	const code = (call: string) => `import * as fs from "node:fs";\nfs.${call}`;
+	tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
+		valid: group.valid.map(code),
+		invalid: [{ code: code(group.invalid), errors: 1 }],
+	});
+}
+
+describe("prefer-bun-file-io trigger table", () => {
+	it("documents every trigger in README.md", async () => {
+		const readme = await Bun.file(new URL("../README.md", import.meta.url)).text();
+		const rows = readme
+			.split("\n")
+			.filter((line) => line.startsWith("| `"))
+			.map((line) => line.split("|")[1]?.trim().replaceAll("`", "") ?? "");
+		for (const symbol of FS_TRIGGER_SYMBOLS) {
+			expect(rows).toContain(symbol);
+		}
+	});
+
+	it("emits message from the same trigger table", () => {
+		const fakeCall = (): FsCallShape => ({ arguments: [] });
+		for (const [index, symbol] of FS_TRIGGER_SYMBOLS.entries()) {
+			const message = fsMessage(symbol, fakeCall());
+			const replacement = FS_TRIGGER_REPLACEMENTS[index];
+			if (replacement === undefined) throw new Error(`missing replacement for ${symbol}`);
+			const alternatives = replacement.split(" / ");
+			expect(alternatives.some((part) => message.includes(part))).toBe(true);
+			expect(message).toContain(symbol);
+		}
+	});
+});
