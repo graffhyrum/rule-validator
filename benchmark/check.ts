@@ -18,10 +18,11 @@ for (const [file, entry] of Object.entries(manifest.files)) {
 }
 
 const findings = await readRulePackFindings(rels);
+
 const actual = findings.pairs();
 
-const missing = [...expected].filter((key) => !actual.has(key)).sort();
-const extra = [...actual].filter((key) => !expected.has(key)).sort();
+const missing = [...expected].filter((key) => !actual.has(key)).sort((a, b) => a.localeCompare(b));
+const extra = [...actual].filter((key) => !expected.has(key)).sort((a, b) => a.localeCompare(b));
 
 console.log(`expected ${expected.size} file|rule pairs, found ${actual.size}`);
 

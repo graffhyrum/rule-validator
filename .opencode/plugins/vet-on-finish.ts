@@ -15,9 +15,12 @@ export default Plugin.define({
 				types: ["session.execution.succeeded"],
 				signal: abort.signal,
 			})) {
-				if (event.location?.directory !== ctx.location.directory) continue;
-
 				const sessionID = event.data.sessionID;
+
+				const session = await ctx.session.get({ sessionID });
+
+				if (session.location.directory !== ctx.location.directory) continue;
+
 				const output = vet(ctx.location.directory);
 
 				if (output === undefined) {

@@ -18,7 +18,7 @@ const ANSI_DIM = "\x1b[90m";
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-export type StepStatus = "pending" | "running" | StepOutcome["kind"] | "skipped";
+type StepStatus = "pending" | "running" | StepOutcome["kind"] | "skipped";
 
 type RowView = {
 	readonly id: string;
@@ -223,8 +223,4 @@ export function writeFailures(
 
 		if (readStepOutcome(failure).stderr.length > 0) stream.write(readStepOutcome(failure).stderr);
 	}
-}
-
-export function defaultNowNs() {
-	return Bun.nanoseconds();
 }

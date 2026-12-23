@@ -167,18 +167,18 @@ async function selectStaged() {
 	return selected;
 }
 
-export function readSelection(stdout: string): StagedSelectionResult {
+export function readSelection(stdout: string) {
 	if (stdout.trim() === "") {
-		return { kind: "ok", files: [] };
+		return { kind: "ok", files: [] } satisfies StagedSelectionResult;
 	}
 
 	const parsed: unknown = JSON.parse(stdout);
 
 	if (!isSelection(parsed)) {
-		return { kind: "failed", code: 2 };
+		return { kind: "failed", code: 2 } satisfies StagedSelectionResult;
 	}
 
-	return { kind: "ok", files: parsed.files };
+	return { kind: "ok", files: parsed.files } satisfies StagedSelectionResult;
 }
 
 export function decideChecks(files: readonly string[]) {
@@ -188,10 +188,10 @@ export function decideChecks(files: readonly string[]) {
 	const hasTestFile = formatFiles.some((file) => /\.(?:test|spec)\./.test(file));
 
 	return {
-		formatFiles: (): readonly string[] => formatFiles,
-		sourceFiles: (): readonly string[] => sourceFiles,
-		stepdownFiles: (): readonly string[] => stepdownFiles,
-		hasTestFile: (): boolean => hasTestFile,
+		formatFiles: () => formatFiles,
+		sourceFiles: () => sourceFiles,
+		stepdownFiles: () => stepdownFiles,
+		hasTestFile: () => hasTestFile,
 	};
 }
 
