@@ -1,6 +1,6 @@
 import { EXIT_CODES } from "../../policy/exit-status.ts";
 import type { ConcurrentStep, ExclusiveStep, GateOutcome, GateStep } from "../../policy/plan.ts";
-import { readConcurrentStep } from "../../policy/plan-view.ts";
+import { readGateStep } from "../../policy/plan-view.ts";
 import type {
 	FailedStep,
 	StepOutcome,
@@ -12,10 +12,11 @@ import { nsToMs } from "../process/time.ts";
 
 export async function runSingleStep(step: GateStep, signal: AbortSignal, nowNs: () => number) {
 	const startNs = nowNs();
+	const gateStep = readGateStep(step);
 	let outcome: StepOutcome;
 
 	try {
-		outcome = await readConcurrentStep(step).run(signal);
+		outcome = await gateStep.run(signal);
 	} catch (err) {
 		outcome = {
 			kind: "failed",
@@ -32,22 +33,22 @@ export async function runSingleStep(step: GateStep, signal: AbortSignal, nowNs: 
 	switch (kind) {
 		case "passed":
 			return {
-				id: readConcurrentStep(step).id,
-				label: readConcurrentStep(step).label,
+				id: gateStep.id,
+				label: gateStep.label,
 				status: "passed",
 				durationMs,
 			} satisfies StepResult;
 		case "cancelled":
 			return {
-				id: readConcurrentStep(step).id,
-				label: readConcurrentStep(step).label,
+				id: gateStep.id,
+				label: gateStep.label,
 				status: "cancelled",
 				durationMs,
 			} satisfies StepResult;
 		case "failed":
 			return {
-				id: readConcurrentStep(step).id,
-				label: readConcurrentStep(step).label,
+				id: gateStep.id,
+				label: gateStep.label,
 				status: "failed",
 				durationMs,
 				exitCode: readStepOutcome(outcome).exitCode,
@@ -69,7 +70,7 @@ export function collectOrderedReports(
 	const reports: StepReport[] = [];
 
 	for (const step of steps) {
-		const report = reportsById.get(readConcurrentStep(step).id);
+		const report = reportsById.get(readGateStep(step).id);
 
 		if (report !== undefined) reports.push(report);
 	}
@@ -118,11 +119,11 @@ export function buildGateOutcome(input: {
 export function isConcurrentStep<TConcurrentId extends string, TExclusiveId extends string>(
 	step: GateStep<TConcurrentId, TExclusiveId>,
 ): step is ConcurrentStep<TConcurrentId> {
-	return readConcurrentStep(step).kind === "concurrent";
+	return readGateStep(step).kind === "concurrent";
 }
 
 export function isExclusiveStep<TConcurrentId extends string, TExclusiveId extends string>(
 	step: GateStep<TConcurrentId, TExclusiveId>,
 ): step is ExclusiveStep<TExclusiveId> {
-	return readConcurrentStep(step).kind === "exclusive";
+	return readGateStep(step).kind === "exclusive";
 }
