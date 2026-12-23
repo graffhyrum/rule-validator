@@ -1,5 +1,11 @@
 # @graffhyrum/rule-validator
 
+## 2.2.1
+
+### Patch Changes
+
+- c5c9c40: Deepen `policy/plan-view.ts` accessors for gate outcomes and failures. Consolidate hook command execution through `runHookCommand`, and replace closure-based staged-selection wrappers with the `StagedSelectionResult` union.
+
 ## 2.2.0
 
 ### Minor Changes
