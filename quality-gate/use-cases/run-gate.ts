@@ -7,7 +7,7 @@ import {
 	type GateOutcome,
 	type GateStep,
 } from "../policy/plan.ts";
-import { readConcurrentStep } from "../policy/plan-view.ts";
+import { readGateStep, readPlanValidation } from "../policy/plan-view.ts";
 import {
 	projectStepResult,
 	type FailedStep,
@@ -137,16 +137,18 @@ async function runConcurrentPhase<TConcurrentId extends string>(
 		if (stopScheduling || phaseController.signal.aborted) return;
 
 		for (const step of concurrentSteps) {
-			if (started.has(readConcurrentStep(step).id)) continue;
+			const gateStep = readGateStep(step);
 
-			if (!readConcurrentStep(step).after.every((dep) => completed.has(dep))) continue;
+			if (started.has(gateStep.id)) continue;
 
-			started.add(readConcurrentStep(step).id);
+			if (!gateStep.after.every((dep) => completed.has(dep))) continue;
+
+			started.add(gateStep.id);
 
 			ctx.emit({
 				type: "step:started",
-				id: readConcurrentStep(step).id,
-				label: readConcurrentStep(step).label,
+				id: gateStep.id,
+				label: gateStep.label,
 				kind: "concurrent",
 			});
 
@@ -159,7 +161,7 @@ async function runConcurrentPhase<TConcurrentId extends string>(
 
 						phaseController.abort();
 					} else if (readStepReport(result).status === "passed") {
-						completed.add(readConcurrentStep(step).id);
+						completed.add(gateStep.id);
 
 						scheduleReady();
 					} else {
@@ -205,10 +207,12 @@ async function runExclusivePhase<TExclusiveId extends string>(
 		if (halted || signal.aborted) {
 			markStepSkipped(ctx, step);
 		} else {
+			const gateStep = readGateStep(step);
+
 			ctx.emit({
 				type: "step:started",
-				id: readExclusiveStep(step).id,
-				label: readExclusiveStep(step).label,
+				id: gateStep.id,
+				label: gateStep.label,
 				kind: "exclusive",
 			});
 
@@ -247,49 +251,27 @@ function recordStepResult(ctx: PhaseContext, result: StepResult) {
 
 function markUnstartedSkipped(steps: readonly GateStep[], ctx: PhaseContext) {
 	for (const step of steps) {
-		if (!ctx.reportsById.has(readConcurrentStep(step).id)) {
+		if (!ctx.reportsById.has(readGateStep(step).id)) {
 			markStepSkipped(ctx, step);
 		}
 	}
 }
 
 function markStepSkipped(ctx: PhaseContext, step: GateStep) {
-	ctx.reportsById.set(readConcurrentStep(step).id, {
-		id: readConcurrentStep(step).id,
-		label: readConcurrentStep(step).label,
+	const gateStep = readGateStep(step);
+
+	ctx.reportsById.set(gateStep.id, {
+		id: gateStep.id,
+		label: gateStep.label,
 		status: "skipped",
 		durationMs: 0,
 	});
 
 	ctx.emit({
 		type: "step:skipped",
-		id: readConcurrentStep(step).id,
-		label: readConcurrentStep(step).label,
+		id: gateStep.id,
+		label: gateStep.label,
 	});
-}
-
-function readPlanValidation<T>(value: T) {
-	const view = value as {
-		readonly ok: T extends { ok?: infer V } ? V : never;
-		readonly error: T extends { error?: infer V } ? V : never;
-	};
-
-	return {
-		ok: view.ok,
-		error: view.error,
-	};
-}
-
-function readExclusiveStep<T>(value: T) {
-	const view = value as {
-		readonly id: T extends { id?: infer V } ? V : never;
-		readonly label: T extends { label?: infer V } ? V : never;
-	};
-
-	return {
-		id: view.id,
-		label: view.label,
-	};
 }
 
 function noopEvent() {}

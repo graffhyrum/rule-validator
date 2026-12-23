@@ -1,4 +1,4 @@
-export function readConcurrentStep<T>(value: T) {
+export function readGateStep<T>(value: T) {
 	const view = value as {
 		readonly kind: T extends { kind?: infer V } ? V : never;
 		readonly id: T extends { id?: infer V } ? V : never;
@@ -13,6 +13,18 @@ export function readConcurrentStep<T>(value: T) {
 		label: view.label,
 		after: view.after,
 		run: view.run,
+	};
+}
+
+export function readPlanValidation<T>(value: T) {
+	const view = value as {
+		readonly ok: T extends { ok?: infer V } ? V : never;
+		readonly error: T extends { error?: infer V } ? V : never;
+	};
+
+	return {
+		ok: view.ok,
+		error: view.error,
 	};
 }
 
