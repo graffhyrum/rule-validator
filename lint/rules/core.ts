@@ -5,7 +5,7 @@ import type {
 	ClassDeclarationNode,
 	IdentifierNode,
 	ImportDeclarationNode,
-	LiteralNode,
+	ImportSpecifierNode,
 	MemberExpressionNode,
 	NewExpressionNode,
 	ProgramNode,
@@ -14,6 +14,7 @@ import type {
 	TSAsExpressionNode,
 } from "../oxlint-types.d.ts";
 import {
+	exportedName,
 	findVariable,
 	hasImportDef,
 	isExpectCall,
@@ -21,8 +22,12 @@ import {
 	isTypeofUnary,
 	propertyName,
 } from "../helpers/ast.ts";
-import { isImportSpecifierNode } from "../helpers/fs.ts";
-import { isIdentifierNamed, isNode, isStringLiteral } from "../helpers/guards.ts";
+import {
+	isIdentifierNamed,
+	isImportSpecifierNode,
+	isNode,
+	isStringLiteral,
+} from "../helpers/guards.ts";
 import {
 	ARKTYPE_SPECIFIER,
 	EXPECT_TYPEOF_MESSAGE,
@@ -205,64 +210,13 @@ export const coreRules = {
 		create(context: RuleContext) {
 			const typeLocals = new Set<string>();
 			const namespaceLocals = new Set<string>();
-
-			function collectImports(node: AstNode): void {
-				if (!isNode<ProgramNode>(node, "Program")) return;
-				for (const stmt of node.body) {
-					if (!isNode<ImportDeclarationNode>(stmt, "ImportDeclaration")) continue;
-					if (
-						!isNode<LiteralNode>(stmt.source, "Literal") ||
-						stmt.source.value !== ARKTYPE_SPECIFIER
-					) {
-						continue;
-					}
-					if (stmt.importKind === "type") continue;
-					for (const spec of stmt.specifiers) {
-						if (!isImportSpecifierNode(spec)) continue;
-						if (spec.type === "ImportNamespaceSpecifier") {
-							namespaceLocals.add(spec.local.name);
-							continue;
-						}
-						if (spec.type !== "ImportSpecifier" || spec.importKind === "type") continue;
-						const imported = spec.imported;
-						const name = imported
-							? isNode<IdentifierNode>(imported, "Identifier")
-								? imported.name
-								: isNode<LiteralNode>(imported, "Literal")
-									? imported.value
-									: undefined
-							: undefined;
-						if (name === "type") typeLocals.add(spec.local.name);
-					}
-				}
-			}
-
-			function resolvesTo(call: AstNode, name: string, nodeTypes: ReadonlySet<string>): boolean {
-				return hasImportDef(findVariable(context.sourceCode.getScope(call), name), nodeTypes);
-			}
-
 			return {
-				Program: collectImports,
+				Program(node) {
+					collectArkImports(node, typeLocals, namespaceLocals);
+				},
 				CallExpression(node) {
 					if (!isNode<CallExpressionNode>(node, "CallExpression")) return;
-					let isArkCall = false;
-					const callee = node.callee;
-					if (
-						isNode<IdentifierNode>(callee, "Identifier") &&
-						typeLocals.has(callee.name) &&
-						resolvesTo(node, callee.name, new Set(["ImportSpecifier"]))
-					) {
-						isArkCall = true;
-					} else if (
-						isNode<MemberExpressionNode>(callee, "MemberExpression") &&
-						propertyName(callee) === "type" &&
-						isNode<IdentifierNode>(callee.object, "Identifier") &&
-						namespaceLocals.has(callee.object.name) &&
-						resolvesTo(node, callee.object.name, new Set(["ImportNamespaceSpecifier"]))
-					) {
-						isArkCall = true;
-					}
-					if (!isArkCall) return;
+					if (!isArkTypeCall(node, context, typeLocals, namespaceLocals)) return;
 					const strings: SchemaString[] = [];
 					for (const arg of node.arguments) collectSchemaStrings(arg, strings);
 					for (const schema of strings) reportSchemaIssues(context, schema);
@@ -271,3 +225,66 @@ export const coreRules = {
 		},
 	},
 } satisfies RuleMap;
+
+const NAMED_IMPORT = new Set(["ImportSpecifier"]);
+const NAMESPACE_IMPORT = new Set(["ImportNamespaceSpecifier"]);
+
+function collectArkImports(
+	node: AstNode,
+	typeLocals: Set<string>,
+	namespaceLocals: Set<string>,
+): void {
+	if (!isNode<ProgramNode>(node, "Program")) return;
+	for (const stmt of node.body) {
+		if (!isNode<ImportDeclarationNode>(stmt, "ImportDeclaration")) continue;
+		if (!isStringLiteral(stmt.source) || stmt.source.value !== ARKTYPE_SPECIFIER) continue;
+		if (stmt.importKind === "type") continue;
+		for (const spec of stmt.specifiers) recordArkSpecifier(spec, typeLocals, namespaceLocals);
+	}
+}
+
+function isArkTypeCall(
+	node: CallExpressionNode,
+	context: RuleContext,
+	typeLocals: ReadonlySet<string>,
+	namespaceLocals: ReadonlySet<string>,
+): boolean {
+	const callee = node.callee;
+	if (
+		isNode<IdentifierNode>(callee, "Identifier") &&
+		typeLocals.has(callee.name) &&
+		resolvesToImport(node, context, callee.name, NAMED_IMPORT)
+	) {
+		return true;
+	}
+	return (
+		isNode<MemberExpressionNode>(callee, "MemberExpression") &&
+		propertyName(callee) === "type" &&
+		isNode<IdentifierNode>(callee.object, "Identifier") &&
+		namespaceLocals.has(callee.object.name) &&
+		resolvesToImport(node, context, callee.object.name, NAMESPACE_IMPORT)
+	);
+}
+
+function recordArkSpecifier(
+	spec: ImportSpecifierNode,
+	typeLocals: Set<string>,
+	namespaceLocals: Set<string>,
+): void {
+	if (!isImportSpecifierNode(spec)) return;
+	if (spec.type === "ImportNamespaceSpecifier") {
+		namespaceLocals.add(spec.local.name);
+		return;
+	}
+	if (spec.type !== "ImportSpecifier" || spec.importKind === "type") return;
+	if (exportedName(spec.imported) === "type") typeLocals.add(spec.local.name);
+}
+
+function resolvesToImport(
+	call: AstNode,
+	context: RuleContext,
+	name: string,
+	nodeTypes: ReadonlySet<string>,
+): boolean {
+	return hasImportDef(findVariable(context.sourceCode.getScope(call), name), nodeTypes);
+}
