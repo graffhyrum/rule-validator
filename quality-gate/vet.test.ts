@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { capture, runCommandStep , readCaptureResultU0, readCaptureResultU1} from "./adapters/process/capture.ts";
+import { capture, runCommandStep } from "./adapters/process/capture.ts";
 import { checkCoverageThreshold } from "./checks/coverage-gate.ts";
 import { validateStepGraph } from "./policy/plan.ts";
 import { parseVetArgs, VET_STEPS } from "./vet.ts";
@@ -102,10 +102,10 @@ test("capture forwards custom interruptSignal without SIGKILL escalation when ki
     controller.abort();
     const result = await resultPromise;
 
-    expect(readCaptureResultU0(result)[0]).toBe("aborted");
-    if (readCaptureResultU0(result)[0] === "aborted") {
-      expect(readCaptureResultU1(result)[1]).toContain("restored");
-      expect(readCaptureResultU1(result)[0]).toBe(0);
+    expect(result.kind).toBe("aborted");
+    if (result.kind === "aborted") {
+      expect(result.stdout).toContain("restored");
+      expect(result.exitCode).toBe(0);
     }
   } finally {
     if (await Bun.file(readyPath).exists()) {

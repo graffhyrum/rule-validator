@@ -16,9 +16,7 @@ test("partialPaths keeps only lines with both index and worktree columns dirty",
 
 test("readSelection covers empty, valid, and unexpected documents", () => {
 	const empty = readSelection("");
-	expect(empty.kind()).toBe("ok");
-	expect(empty.files()).toEqual([]);
-	expect(empty.code()).toBe(0);
+	expect(empty).toEqual({ kind: "ok", files: [] });
 
 	const valid = readSelection(
 		JSON.stringify({
@@ -26,22 +24,17 @@ test("readSelection covers empty, valid, and unexpected documents", () => {
 			files: ["src/a.ts", "README.md"],
 		}),
 	);
-	expect(valid.kind()).toBe("ok");
-	expect(valid.files()).toEqual(["src/a.ts", "README.md"]);
-	expect(valid.code()).toBe(0);
+	expect(valid).toEqual({ kind: "ok", files: ["src/a.ts", "README.md"] });
 
 	const unexpected = readSelection(
 		JSON.stringify({ schema: "other/schema/v1", files: ["src/a.ts"] }),
 	);
-	expect(unexpected.kind()).toBe("failed");
-	expect(unexpected.code()).toBe(2);
-	expect(unexpected.files()).toEqual([]);
+	expect(unexpected).toEqual({ kind: "failed", code: 2 });
 
 	const badFiles = readSelection(
 		JSON.stringify({ schema: "ts-quality/file-selector/v1", files: [1] }),
 	);
-	expect(badFiles.kind()).toBe("failed");
-	expect(badFiles.code()).toBe(2);
+	expect(badFiles).toEqual({ kind: "failed", code: 2 });
 });
 
 test("decideChecks partitions formattable, source, stepdown, and test files", () => {

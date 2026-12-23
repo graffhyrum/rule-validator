@@ -197,20 +197,3 @@ function signalProcessGroup(
 		}
 	}
 }
-
-export function readCaptureResultU0<T>(value: T) {
-	const view = value as {
-		readonly kind: T extends { kind?: infer V } ? V : never;
-	};
-
-	return [view.kind] as [typeof view.kind];
-}
-
-export function readCaptureResultU1<T>(value: T) {
-	const view = value as {
-		readonly exitCode: T extends { exitCode?: infer V } ? V : never;
-		readonly stdout: T extends { stdout?: infer V } ? V : never;
-	};
-
-	return [view.exitCode, view.stdout] as [typeof view.exitCode, typeof view.stdout];
-}

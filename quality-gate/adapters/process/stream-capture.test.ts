@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { startStreamCapture , readStreamCapture, readStreamCaptureResultU0} from "./stream-capture.ts";
+import { startStreamCapture } from "./stream-capture.ts";
 
 test("startStreamCapture returns partial output and cancels the reader when wait times out", async () => {
   const encoder = new TextEncoder();
@@ -10,7 +10,7 @@ test("startStreamCapture returns partial output and cancels the reader when wait
   });
 
   const capture = startStreamCapture(stream);
-  expect(await readStreamCapture(capture)[0](5)).toEqual({ ok: true, text: "partial " });
+  expect(await capture.wait(5)).toEqual({ ok: true, text: "partial " });
 });
 
 test("startStreamCapture waits for the full stream when no timeout is set", async () => {
@@ -24,7 +24,7 @@ test("startStreamCapture waits for the full stream when no timeout is set", asyn
   });
 
   const capture = startStreamCapture(stream);
-  expect(await readStreamCapture(capture)[0](null)).toEqual({ ok: true, text: "one two" });
+  expect(await capture.wait(null)).toEqual({ ok: true, text: "one two" });
 });
 
 test("startStreamCapture reports a read error with the text read so far", async () => {
@@ -42,7 +42,10 @@ test("startStreamCapture reports a read error with the text read so far", async 
   });
 
   const capture = startStreamCapture(stream);
-  const result = await readStreamCapture(capture)[0](null);
-  expect(readStreamCaptureResultU0(result)[0]).toBe(false);
-  expect(readStreamCaptureResultU0(result)[1]).toBe("before ");
+  const result = await capture.wait(null);
+  expect(result).toEqual({
+    ok: false,
+    text: "before ",
+    error: expect.any(Error),
+  });
 });

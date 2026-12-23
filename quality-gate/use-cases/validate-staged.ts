@@ -18,6 +18,10 @@ type Selection = {
 	readonly files: readonly string[];
 };
 
+export type StagedSelectionResult =
+	| { readonly kind: "ok"; readonly files: readonly string[] }
+	| { readonly kind: "failed"; readonly code: number };
+
 export async function main() {
 	const started = Bun.nanoseconds();
 
@@ -35,17 +39,17 @@ export async function main() {
 
 	const selected = await selectStaged();
 
-	if (selected.kind() === "failed") {
-		await record({ started, fileCount: 0, exitCode: selected.code(), failedStep: "file-selector" });
+	if (selected.kind === "failed") {
+		await record({ started, fileCount: 0, exitCode: selected.code, failedStep: "file-selector" });
 
-		return selected.code();
+		return selected.code;
 	}
 
-	const outcome = await checkFiles(selected.files());
+	const outcome = await checkFiles(selected.files);
 
 	await record({
 		started,
-		fileCount: selected.files().length,
+		fileCount: selected.files.length,
 		exitCode: outcome.code,
 		failedStep: outcome.failedStep,
 	});
@@ -152,38 +156,29 @@ async function selectStaged() {
 
 	const code = await proc.exited;
 
-	if (code !== 0) return failedSelection(code);
+	if (code !== 0) return { kind: "failed", code } satisfies StagedSelectionResult;
 
 	const selected = readSelection(stdout);
 
-	if (selected.kind() === "failed") {
+	if (selected.kind === "failed") {
 		process.stderr.write("file-selector returned an unexpected document\n");
 	}
 
 	return selected;
 }
 
-export function readSelection(stdout: string) {
-	let kind: "ok" | "failed" = "ok";
-	let files: readonly string[] = [];
-	let code = 0;
-
-	if (stdout.trim() !== "") {
-		const parsed: unknown = JSON.parse(stdout);
-
-		if (!isSelection(parsed)) {
-			kind = "failed";
-			code = 2;
-		} else {
-			files = parsed.files;
-		}
+export function readSelection(stdout: string): StagedSelectionResult {
+	if (stdout.trim() === "") {
+		return { kind: "ok", files: [] };
 	}
 
-	return {
-		kind: (): "ok" | "failed" => kind,
-		files: (): readonly string[] => files,
-		code: (): number => code,
-	};
+	const parsed: unknown = JSON.parse(stdout);
+
+	if (!isSelection(parsed)) {
+		return { kind: "failed", code: 2 };
+	}
+
+	return { kind: "ok", files: parsed.files };
 }
 
 export function decideChecks(files: readonly string[]) {
@@ -197,14 +192,6 @@ export function decideChecks(files: readonly string[]) {
 		sourceFiles: (): readonly string[] => sourceFiles,
 		stepdownFiles: (): readonly string[] => stepdownFiles,
 		hasTestFile: (): boolean => hasTestFile,
-	};
-}
-
-function failedSelection(code: number) {
-	return {
-		kind: (): "ok" | "failed" => "failed",
-		files: (): readonly string[] => [],
-		code: (): number => code,
 	};
 }
 
