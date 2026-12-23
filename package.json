@@ -34,7 +34,7 @@
 	},
 	"scripts": {
 		"validate": "bun lint --no-script --config lint/.oxlintrc.json",
-		"test": "bun test",
+		"test": "AGENT=1 bun test --no-script ",
 		"test:coverage": "bun quality-gate/checks/coverage-threshold.ts",
 		"typecheck": "bun check",
 		"fmt": "bun fmt --no-script",

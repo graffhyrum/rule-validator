@@ -35,7 +35,14 @@ type EventContext = {
 	}): AsyncIterable<ExecutionSucceededEvent>;
 };
 
+type SessionInfo = {
+	readonly location: {
+		readonly directory: string;
+	};
+};
+
 type SessionContext = {
+	readonly get: (input: { sessionID: string }) => Promise<SessionInfo>;
 	readonly prompt: (input: { sessionID: string; text: string }) => Promise<unknown>;
 };
 

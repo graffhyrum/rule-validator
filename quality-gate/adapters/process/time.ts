@@ -1,3 +1,7 @@
+export function defaultNowNs() {
+	return Bun.nanoseconds();
+}
+
 export function elapsedMs(startNs: number, endNs?: number) {
 	return nsToMs((endNs ?? Bun.nanoseconds()) - startNs);
 }

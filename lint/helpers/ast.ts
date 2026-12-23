@@ -2,6 +2,7 @@ import type {
 	AstNode,
 	CallExpressionNode,
 	IdentifierNode,
+	LiteralNode,
 	MemberExpressionNode,
 	Scope,
 	UnaryExpressionNode,
@@ -19,6 +20,12 @@ export const FS_MODULES: ReadonlySet<string> = new Set([
 export function propertyName(node: AstNode | undefined): string | undefined {
 	if (!isNode<MemberExpressionNode>(node, "MemberExpression") || node.computed) return undefined;
 	return isNode<IdentifierNode>(node.property, "Identifier") ? node.property.name : undefined;
+}
+
+export function exportedName(node: AstNode | undefined): string | undefined {
+	if (isNode<IdentifierNode>(node, "Identifier")) return node.name;
+	if (isNode<LiteralNode>(node, "Literal") && typeof node.value === "string") return node.value;
+	return undefined;
 }
 
 export function findVariable(scope: Scope | undefined, name: string): Variable | undefined {

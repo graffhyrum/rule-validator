@@ -4,18 +4,20 @@ import type {
 	IdentifierNode,
 	ImportDeclarationNode,
 	ImportSpecifierNode,
-	LiteralNode,
 	MemberExpressionNode,
 	ObjectExpressionNode,
 	ObjectPatternNode,
+	ProgramNode,
 	PropertyNode,
+	RuleContext,
 	TSAsExpressionNode,
 	TSExternalModuleReferenceNode,
 	TSImportEqualsDeclarationNode,
 	VariableDeclaratorNode,
+	Visitor,
 } from "../oxlint-types.d.ts";
-import { isNode, isStringLiteral } from "./guards.ts";
-import { FS_MODULES, propertyName } from "./ast.ts";
+import { exportedName, FS_MODULES, propertyName } from "./ast.ts";
+import { isImportSpecifierNode, isNode, isStringLiteral } from "./guards.ts";
 
 type FsKind = "fs" | "fs-promises";
 
@@ -37,145 +39,60 @@ const REPLACEABLE_FS: ReadonlySet<string> = new Set([
 	"copyFileSync",
 ]);
 
-export function createFsBindings() {
-	return {
+export function createFsVisitors(context: RuleContext): Visitor {
+	const bindings: FsBindings = {
 		moduleLocals: new Map<string, FsKind>(),
 		namedLocals: new Map<string, string>(),
 		promisesAliases: new Set<string>(),
-	} satisfies FsBindings;
+	};
+	return {
+		Program(node) {
+			if (!isNode<ProgramNode>(node, "Program")) return;
+			for (const stmt of node.body) recordFsImport(bindings, stmt);
+		},
+		VariableDeclarator(node) {
+			recordFsDeclarator(bindings, node);
+		},
+		CallExpression(node) {
+			if (!isNode<CallExpressionNode>(node, "CallExpression")) return;
+			const symbol = resolveFsCall(node, bindings);
+			if (!symbol || shouldSkipFsCall(symbol, node)) return;
+			context.report({ node, message: fsMessage(symbol, node) });
+		},
+	};
 }
 
-function moduleKind(specifier: string | undefined): FsKind | undefined {
-	if (specifier === undefined || !FS_MODULES.has(specifier)) return undefined;
-	return specifier.endsWith("promises") ? "fs-promises" : "fs";
-}
-
-function requireSpecifier(node: AstNode | undefined): string | undefined {
-	if (!isNode<CallExpressionNode>(node, "CallExpression")) return undefined;
-	if (!isNode<IdentifierNode>(node.callee, "Identifier") || node.callee.name !== "require")
-		return undefined;
-	const first = node.arguments[0];
-	if (!isStringLiteral(first)) return undefined;
-	return first.value;
-}
-
-function isRequireFs(node: AstNode | undefined): boolean {
-	const spec = requireSpecifier(node);
-	return spec !== undefined && FS_MODULES.has(spec);
-}
-
-function unwrapAs(node: AstNode | undefined): AstNode | undefined {
-	let current = node;
-	while (isNode<TSAsExpressionNode>(current, "TSAsExpression")) current = current.expression;
-	return current;
-}
-
-function objectPropertyString(
-	object: AstNode | undefined,
-	wanted: string,
-	lowercase = true,
-): string | undefined {
-	if (!isNode<ObjectExpressionNode>(object, "ObjectExpression")) return undefined;
-	for (const prop of object.properties) {
-		if (!isNode<PropertyNode>(prop, "Property")) continue;
-		const keyNode = prop.key;
-		const key = keyNode
-			? isNode<IdentifierNode>(keyNode, "Identifier")
-				? keyNode.name
-				: isNode<LiteralNode>(keyNode, "Literal")
-					? keyNode.value
-					: undefined
-			: undefined;
-		if (key !== wanted) continue;
-		const value = unwrapAs(prop.value);
-		if (isStringLiteral(value)) return lowercase ? value.value.toLowerCase() : value.value;
-	}
-	return undefined;
-}
-
-function encodingOf(call: CallExpressionNode): string | undefined {
-	const second = call.arguments[1];
-	if (!second) return undefined;
-	if (isStringLiteral(second)) return second.value.toLowerCase();
-	return objectPropertyString(second, "encoding");
-}
-
-function recordObjectPattern(bindings: FsBindings, pattern: AstNode, kind: FsKind): void {
-	if (!isNode<ObjectPatternNode>(pattern, "ObjectPattern")) return;
-	for (const prop of pattern.properties) {
-		if (!isNode<PropertyNode>(prop, "Property")) continue;
-		const exported = prop.key
-			? isNode<IdentifierNode>(prop.key, "Identifier")
-				? prop.key.name
-				: isNode<LiteralNode>(prop.key, "Literal")
-					? prop.key.value
-					: undefined
-			: undefined;
-		const value = prop.value;
-		const local = value && isNode<IdentifierNode>(value, "Identifier") ? value.name : undefined;
-		if (exported === undefined || typeof local !== "string") continue;
-		if (exported === "default") {
-			bindings.moduleLocals.set(local, kind);
-		} else if (exported === "promises" && kind === "fs") {
-			bindings.promisesAliases.add(local);
-			bindings.moduleLocals.set(local, "fs-promises");
-		} else if (typeof exported === "string" && REPLACEABLE_FS.has(exported)) {
-			bindings.namedLocals.set(local, exported);
-		}
-	}
-}
-
-export function isImportSpecifierNode(node: AstNode | undefined): node is ImportSpecifierNode {
-	return (
-		node?.type === "ImportSpecifier" ||
-		node?.type === "ImportDefaultSpecifier" ||
-		node?.type === "ImportNamespaceSpecifier"
-	);
-}
-
-export function recordFsImport(bindings: FsBindings, stmt: AstNode): void {
+function recordFsImport(bindings: FsBindings, stmt: AstNode): void {
 	if (isNode<ImportDeclarationNode>(stmt, "ImportDeclaration")) {
-		if (!isStringLiteral(stmt.source)) return;
-		const kind = moduleKind(stmt.source.value);
-		if (!kind || stmt.importKind === "type") return;
-		for (const spec of stmt.specifiers) {
-			if (!isImportSpecifierNode(spec)) continue;
-			const local = spec.local.name;
-			if (spec.type === "ImportDefaultSpecifier" || spec.type === "ImportNamespaceSpecifier") {
-				bindings.moduleLocals.set(local, kind);
-				continue;
-			}
-			if (spec.type !== "ImportSpecifier" || spec.importKind === "type") continue;
-			const imported = spec.imported;
-			const exported = imported
-				? isNode<IdentifierNode>(imported, "Identifier")
-					? imported.name
-					: isNode<LiteralNode>(imported, "Literal")
-						? imported.value
-						: undefined
-				: undefined;
-			if (exported === "promises" && kind === "fs") {
-				bindings.promisesAliases.add(local);
-				bindings.moduleLocals.set(local, "fs-promises");
-			} else if (typeof exported === "string" && REPLACEABLE_FS.has(exported)) {
-				bindings.namedLocals.set(local, exported);
-			}
-		}
+		recordImportDeclaration(bindings, stmt);
 		return;
 	}
 	if (
 		isNode<TSImportEqualsDeclarationNode>(stmt, "TSImportEqualsDeclaration") &&
 		isNode<TSExternalModuleReferenceNode>(stmt.moduleReference, "TSExternalModuleReference")
 	) {
-		const expression = stmt.moduleReference.expression;
-		if (isStringLiteral(expression)) {
-			const kind = moduleKind(expression.value);
-			if (kind) bindings.moduleLocals.set(stmt.id.name, kind);
-		}
+		recordImportEquals(bindings, stmt.id.name, stmt.moduleReference);
 	}
 }
 
-export function recordFsDeclarator(bindings: FsBindings, declarator: AstNode): void {
+function recordImportDeclaration(bindings: FsBindings, stmt: ImportDeclarationNode): void {
+	if (!isStringLiteral(stmt.source)) return;
+	const kind = moduleKind(stmt.source.value);
+	if (!kind || stmt.importKind === "type") return;
+	for (const spec of stmt.specifiers) recordFsSpecifier(bindings, spec, kind);
+}
+
+function recordImportEquals(
+	bindings: FsBindings,
+	local: string,
+	moduleReference: TSExternalModuleReferenceNode,
+): void {
+	if (!isStringLiteral(moduleReference.expression)) return;
+	const kind = moduleKind(moduleReference.expression.value);
+	if (kind) bindings.moduleLocals.set(local, kind);
+}
+
+function recordFsDeclarator(bindings: FsBindings, declarator: AstNode): void {
 	if (!isNode<VariableDeclaratorNode>(declarator, "VariableDeclarator")) return;
 	const init = declarator.init;
 	if (!init) return;
@@ -201,36 +118,7 @@ export function recordFsDeclarator(bindings: FsBindings, declarator: AstNode): v
 	}
 }
 
-export function shouldSkipFsCall(symbol: string, call: CallExpressionNode): boolean {
-	if (symbol === "writeFile" || symbol === "writeFileSync") {
-		for (const arg of call.arguments) {
-			const flag = objectPropertyString(arg, "flag", false);
-			if (flag !== undefined && (/^a/.test(flag) || flag.includes("x"))) return true;
-		}
-		return false;
-	}
-	if (symbol === "copyFile" || symbol === "copyFileSync") {
-		return call.arguments.length > 2;
-	}
-	if (symbol === "readFile" || symbol === "readFileSync") {
-		const encoding = encodingOf(call);
-		return encoding === "base64" || encoding === "hex";
-	}
-	return false;
-}
-
-export function fsMessage(symbol: string, call: CallExpressionNode): string {
-	if (symbol === "readFile" || symbol === "readFileSync") {
-		const encoding = encodingOf(call);
-		if (encoding === "utf8" || encoding === "utf-8") {
-			return `Prefer Bun.file(path).text() over ${symbol} for UTF-8 reads.`;
-		}
-		return `Prefer Bun.file(path).bytes() over ${symbol}.`;
-	}
-	return `Prefer Bun over ${symbol}.`;
-}
-
-export function resolveFsCall(call: CallExpressionNode, bindings: FsBindings): string | undefined {
+function resolveFsCall(call: CallExpressionNode, bindings: FsBindings): string | undefined {
 	const callee = call.callee;
 	if (isNode<IdentifierNode>(callee, "Identifier")) return bindings.namedLocals.get(callee.name);
 	if (!isNode<MemberExpressionNode>(callee, "MemberExpression")) return undefined;
@@ -254,4 +142,122 @@ export function resolveFsCall(call: CallExpressionNode, bindings: FsBindings): s
 		if (isRequireFs(root)) return symbol;
 	}
 	return undefined;
+}
+
+function shouldSkipFsCall(symbol: string, call: CallExpressionNode): boolean {
+	if (symbol === "writeFile" || symbol === "writeFileSync") {
+		for (const arg of call.arguments) {
+			const flag = objectPropertyString(arg, "flag", false);
+			if (flag !== undefined && (flag.startsWith("a") || flag.includes("x"))) return true;
+		}
+		return false;
+	}
+	if (symbol === "copyFile" || symbol === "copyFileSync") {
+		return call.arguments.length > 2;
+	}
+	if (symbol === "readFile" || symbol === "readFileSync") {
+		const encoding = encodingOf(call);
+		return encoding === "base64" || encoding === "hex";
+	}
+	return false;
+}
+
+function fsMessage(symbol: string, call: CallExpressionNode): string {
+	if (symbol === "readFile" || symbol === "readFileSync") {
+		const encoding = encodingOf(call);
+		if (encoding === "utf8" || encoding === "utf-8") {
+			return `Prefer Bun.file(path).text() over ${symbol} for UTF-8 reads.`;
+		}
+		return `Prefer Bun.file(path).bytes() over ${symbol}.`;
+	}
+	return `Prefer Bun over ${symbol}.`;
+}
+
+function recordFsSpecifier(bindings: FsBindings, spec: ImportSpecifierNode, kind: FsKind): void {
+	if (!isImportSpecifierNode(spec)) return;
+	const local = spec.local.name;
+	if (spec.type === "ImportDefaultSpecifier" || spec.type === "ImportNamespaceSpecifier") {
+		bindings.moduleLocals.set(local, kind);
+		return;
+	}
+	if (spec.type !== "ImportSpecifier" || spec.importKind === "type") return;
+	recordExportedBinding(bindings, local, exportedName(spec.imported), kind);
+}
+
+function recordObjectPattern(bindings: FsBindings, pattern: AstNode, kind: FsKind): void {
+	if (!isNode<ObjectPatternNode>(pattern, "ObjectPattern")) return;
+	for (const prop of pattern.properties) {
+		if (!isNode<PropertyNode>(prop, "Property")) continue;
+		const exported = exportedName(prop.key);
+		const value = prop.value;
+		const local = value && isNode<IdentifierNode>(value, "Identifier") ? value.name : undefined;
+		if (exported === undefined || typeof local !== "string") continue;
+		if (exported === "default") {
+			bindings.moduleLocals.set(local, kind);
+		} else {
+			recordExportedBinding(bindings, local, exported, kind);
+		}
+	}
+}
+
+function isRequireFs(node: AstNode | undefined): boolean {
+	const spec = requireSpecifier(node);
+	return spec !== undefined && FS_MODULES.has(spec);
+}
+
+function encodingOf(call: CallExpressionNode): string | undefined {
+	const second = call.arguments[1];
+	if (!second) return undefined;
+	if (isStringLiteral(second)) return second.value.toLowerCase();
+	return objectPropertyString(second, "encoding");
+}
+
+function moduleKind(specifier: string | undefined): FsKind | undefined {
+	if (specifier === undefined || !FS_MODULES.has(specifier)) return undefined;
+	return specifier.endsWith("promises") ? "fs-promises" : "fs";
+}
+
+function recordExportedBinding(
+	bindings: FsBindings,
+	local: string,
+	exported: string | undefined,
+	kind: FsKind,
+): void {
+	if (exported === "promises" && kind === "fs") {
+		bindings.promisesAliases.add(local);
+		bindings.moduleLocals.set(local, "fs-promises");
+	} else if (typeof exported === "string" && REPLACEABLE_FS.has(exported)) {
+		bindings.namedLocals.set(local, exported);
+	}
+}
+
+function objectPropertyString(
+	object: AstNode | undefined,
+	wanted: string,
+	lowercase = true,
+): string | undefined {
+	if (!isNode<ObjectExpressionNode>(object, "ObjectExpression")) return undefined;
+	for (const prop of object.properties) {
+		if (!isNode<PropertyNode>(prop, "Property")) continue;
+		const key = exportedName(prop.key);
+		if (key !== wanted) continue;
+		const value = unwrapAs(prop.value);
+		if (isStringLiteral(value)) return lowercase ? value.value.toLowerCase() : value.value;
+	}
+	return undefined;
+}
+
+function requireSpecifier(node: AstNode | undefined): string | undefined {
+	if (!isNode<CallExpressionNode>(node, "CallExpression")) return undefined;
+	if (!isNode<IdentifierNode>(node.callee, "Identifier") || node.callee.name !== "require")
+		return undefined;
+	const first = node.arguments[0];
+	if (!isStringLiteral(first)) return undefined;
+	return first.value;
+}
+
+function unwrapAs(node: AstNode | undefined): AstNode | undefined {
+	let current = node;
+	while (isNode<TSAsExpressionNode>(current, "TSAsExpression")) current = current.expression;
+	return current;
 }
