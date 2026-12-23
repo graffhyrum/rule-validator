@@ -22,6 +22,10 @@ export type StagedSelectionResult =
 	| { readonly kind: "ok"; readonly files: readonly string[] }
 	| { readonly kind: "failed"; readonly code: number };
 
+if (import.meta.main) {
+	process.exit(await main());
+}
+
 export async function main() {
 	const started = Bun.nanoseconds();
 
@@ -244,8 +248,4 @@ function inScope(file: string) {
 	const posix = file.replaceAll("\\", "/");
 
 	return !GENERATED_EXCLUDES.some((pattern) => minimatch(posix, pattern, { dot: true }));
-}
-
-if (import.meta.main) {
-	process.exit(await main());
 }
