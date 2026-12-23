@@ -1,5 +1,11 @@
 # @graffhyrum/rule-validator
 
+## 2.2.2
+
+### Patch Changes
+
+- Narrow `prefer-bun-file-io` to an executable trigger table validated against the pinned Bun runtime. Guard incompatible read, write, and copy argument shapes, keep `existsSync` with `stat()`-based advice, and add `stat`/`statSync` triggers backed by full `Stats` parity probes.
+
 ## 2.2.1
 
 ### Patch Changes
