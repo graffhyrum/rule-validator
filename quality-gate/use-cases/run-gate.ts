@@ -1,5 +1,4 @@
 import { EXIT_CODES } from "../policy/exit-status.ts";
-import { defaultNowNs } from "../adapters/reporting/format.ts";
 import {
 	validateStepGraph,
 	type ConcurrentStep,
@@ -23,7 +22,7 @@ import {
 	isExclusiveStep,
 	runSingleStep,
 } from "../adapters/reporting/gate-reports.ts";
-import { nsToMs } from "../adapters/process/time.ts";
+import { defaultNowNs, nsToMs } from "../adapters/process/time.ts";
 
 type PlanValidationResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
@@ -175,11 +174,17 @@ async function runConcurrentPhase<TConcurrentId extends string>(
 		}
 	};
 
+	const drainInFlight = async (): Promise<void> => {
+		if (inFlight.size === 0) return;
+
+		await Promise.allSettled(inFlight);
+
+		await drainInFlight();
+	};
+
 	scheduleReady();
 
-	while (inFlight.size > 0) {
-		await Promise.allSettled(inFlight);
-	}
+	await drainInFlight();
 
 	ctx.externalSignal?.removeEventListener("abort", onExternalAbort);
 }
@@ -192,28 +197,34 @@ async function runExclusivePhase<TExclusiveId extends string>(
 	const signal = ctx.externalSignal ?? fallbackController.signal;
 	let halted = false;
 
-	for (const step of exclusiveSteps) {
+	const runNext = async (steps: readonly ExclusiveStep<TExclusiveId>[]): Promise<void> => {
+		const [step, ...remaining] = steps;
+
+		if (step === undefined) return;
+
 		if (halted || signal.aborted) {
 			markStepSkipped(ctx, step);
+		} else {
+			ctx.emit({
+				type: "step:started",
+				id: readExclusiveStep(step).id,
+				label: readExclusiveStep(step).label,
+				kind: "exclusive",
+			});
 
-			continue;
+			const result = await runSingleStep(step, signal, ctx.nowNs);
+
+			recordStepResult(ctx, result);
+
+			if (readStepReport(result).status !== "passed") {
+				halted = true;
+			}
 		}
 
-		ctx.emit({
-			type: "step:started",
-			id: readExclusiveStep(step).id,
-			label: readExclusiveStep(step).label,
-			kind: "exclusive",
-		});
+		await runNext(remaining);
+	};
 
-		const result = await runSingleStep(step, signal, ctx.nowNs);
-
-		recordStepResult(ctx, result);
-
-		if (readStepReport(result).status !== "passed") {
-			halted = true;
-		}
-	}
+	await runNext(exclusiveSteps);
 }
 
 function recordStepResult(ctx: PhaseContext, result: StepResult) {

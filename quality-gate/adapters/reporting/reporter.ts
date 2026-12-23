@@ -3,8 +3,9 @@ import type { StepOutcome } from "../../policy/step/step-result.ts";
 import { readStepIdentity } from "../../policy/step/step-result-view.ts";
 import { readGateEvent } from "../../policy/event-view.ts";
 import { readFailure, readGateOutcome } from "../../policy/plan-view.ts";
+import { defaultNowNs } from "../process/time.ts";
+import { resolveDisplayMode, type ReporterMode, type WritableTarget } from "./display-mode.ts";
 import {
-	defaultNowNs,
 	formatDuration,
 	formatSummaryLine,
 	formatTtyFrame,
@@ -13,6 +14,8 @@ import {
 	writeFailures,
 } from "./format.ts";
 
+export type { ReporterMode, WritableTarget } from "./display-mode.ts";
+
 type StepRowState = {
 	id: string;
 	label: string;
@@ -20,15 +23,6 @@ type StepRowState = {
 	status: "pending" | "running" | StepOutcome["kind"] | "skipped";
 	startedAtNs?: number;
 	durationMs?: number;
-};
-
-export type ReporterMode = "quiet" | "tty" | "stream";
-
-export type WritableTarget = {
-	readonly write: (chunk: string) => unknown;
-	readonly isTTY?: boolean;
-	readonly columns?: number;
-	readonly rows?: number;
 };
 
 export type ReporterOptions = {
@@ -184,6 +178,60 @@ export function createReporter(options: ReporterOptions = {}) {
 		}
 	};
 
+	const handleStepStarted = (event: GateEvent) => {
+		const identity = readStepIdentity(event);
+		const row = rowsById.get(identity.id);
+
+		if (row !== undefined) {
+			row.status = "running";
+
+			row.startedAtNs = nowNs();
+		}
+
+		if (resolvedMode === "tty") {
+			renderTty();
+		} else if (resolvedMode === "stream" && readGateEvent(event).kind === "exclusive") {
+			stream.write(`▸ ${identity.label}...\n`);
+		}
+	};
+
+	const handleStepFinished = (event: GateEvent) => {
+		const identity = readStepIdentity(event);
+		const stepEvent = readGateEvent(event);
+		const row = rowsById.get(identity.id);
+
+		if (row !== undefined) {
+			row.status = stepEvent.status;
+
+			row.durationMs = stepEvent.durationMs;
+		}
+
+		if (resolvedMode === "tty") {
+			renderTty();
+		} else if (resolvedMode === "stream") {
+			stream.write(
+				`${statusGlyph(stepEvent.status)} ${identity.label} (${formatDuration(stepEvent.durationMs)})\n`,
+			);
+		}
+	};
+
+	const handleStepSkipped = (event: GateEvent) => {
+		const identity = readStepIdentity(event);
+		const row = rowsById.get(identity.id);
+
+		if (row !== undefined) {
+			row.status = "skipped";
+
+			row.durationMs = 0;
+		}
+
+		if (resolvedMode === "tty") {
+			renderTty();
+		} else if (resolvedMode === "stream") {
+			stream.write(`${statusGlyph("skipped")} ${identity.label} (skipped)\n`);
+		}
+	};
+
 	return {
 		onEvent: (event) => {
 			if (disposed) return;
@@ -196,61 +244,20 @@ export function createReporter(options: ReporterOptions = {}) {
 
 					return;
 
-				case "step:started": {
-					const row = rowsById.get(readStepIdentity(event).id);
-
-					if (row !== undefined) {
-						row.status = "running";
-
-						row.startedAtNs = nowNs();
-					}
-
-					if (resolvedMode === "tty") {
-						renderTty();
-					} else if (resolvedMode === "stream" && readGateEvent(event).kind === "exclusive") {
-						stream.write(`▸ ${readStepIdentity(event).label}...\n`);
-					}
+				case "step:started":
+					handleStepStarted(event);
 
 					return;
-				}
 
-				case "step:finished": {
-					const row = rowsById.get(readStepIdentity(event).id);
-
-					if (row !== undefined) {
-						row.status = readGateEvent(event).status;
-
-						row.durationMs = readGateEvent(event).durationMs;
-					}
-
-					if (resolvedMode === "tty") {
-						renderTty();
-					} else if (resolvedMode === "stream") {
-						stream.write(
-							`${statusGlyph(readGateEvent(event).status)} ${readStepIdentity(event).label} (${formatDuration(readGateEvent(event).durationMs)})\n`,
-						);
-					}
+				case "step:finished":
+					handleStepFinished(event);
 
 					return;
-				}
 
-				case "step:skipped": {
-					const row = rowsById.get(readStepIdentity(event).id);
-
-					if (row !== undefined) {
-						row.status = "skipped";
-
-						row.durationMs = 0;
-					}
-
-					if (resolvedMode === "tty") {
-						renderTty();
-					} else if (resolvedMode === "stream") {
-						stream.write(`${statusGlyph("skipped")} ${readStepIdentity(event).label} (skipped)\n`);
-					}
+				case "step:skipped":
+					handleStepSkipped(event);
 
 					return;
-				}
 
 				case "gate:finished":
 					handleFinished(readGateEvent(event).outcome);
@@ -274,25 +281,4 @@ export function createReporter(options: ReporterOptions = {}) {
 			restoreCursor();
 		},
 	} satisfies Reporter;
-}
-
-function resolveDisplayMode(input: {
-	readonly requested?: ReporterMode | "auto";
-	readonly stream: WritableTarget;
-	readonly env: Readonly<Record<string, string | undefined>>;
-	readonly stepCount: number;
-}) {
-	if (input.requested !== undefined && input.requested !== "auto") {
-		return input.requested;
-	}
-
-	if (input.stream.isTTY !== true) return "stream";
-
-	if (Boolean(input.env.CI) || input.env.TERM === "dumb") return "stream";
-
-	if (input.stream.rows !== undefined && input.stream.rows < input.stepCount + 3) {
-		return "stream";
-	}
-
-	return "tty";
 }
