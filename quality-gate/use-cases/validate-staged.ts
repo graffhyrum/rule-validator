@@ -173,6 +173,7 @@ export function readSelection(stdout: string) {
 
 		if (!isSelection(parsed)) {
 			kind = "failed";
+
 			code = 2;
 		} else {
 			files = parsed.files;
@@ -180,9 +181,9 @@ export function readSelection(stdout: string) {
 	}
 
 	return {
-		kind: (): "ok" | "failed" => kind,
-		files: (): readonly string[] => files,
-		code: (): number => code,
+		kind: () => kind,
+		files: () => files,
+		code: () => code,
 	};
 }
 
@@ -193,18 +194,21 @@ export function decideChecks(files: readonly string[]) {
 	const hasTestFile = formatFiles.some((file) => /\.(?:test|spec)\./.test(file));
 
 	return {
-		formatFiles: (): readonly string[] => formatFiles,
-		sourceFiles: (): readonly string[] => sourceFiles,
-		stepdownFiles: (): readonly string[] => stepdownFiles,
-		hasTestFile: (): boolean => hasTestFile,
+		formatFiles: () => formatFiles,
+		sourceFiles: () => sourceFiles,
+		stepdownFiles: () => stepdownFiles,
+		hasTestFile: () => hasTestFile,
 	};
 }
 
 function failedSelection(code: number) {
+	const kind = "failed" as const;
+	const files: readonly string[] = [];
+
 	return {
-		kind: (): "ok" | "failed" => "failed",
-		files: (): readonly string[] => [],
-		code: (): number => code,
+		kind: () => kind,
+		files: () => files,
+		code: () => code,
 	};
 }
 
