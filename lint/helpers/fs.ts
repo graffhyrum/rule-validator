@@ -1,4 +1,5 @@
 import type {
+	AstEdit,
 	AstNode,
 	CallExpressionNode,
 	IdentifierNode,
@@ -9,13 +10,20 @@ import type {
 	ProgramNode,
 	PropertyNode,
 	RuleContext,
-	SourceCode,
 	TSExternalModuleReferenceNode,
 	TSImportEqualsDeclarationNode,
 	VariableDeclaratorNode,
 	Visitor,
 } from "../oxlint-types.d.ts";
-import { exportedName, FS_MODULES, propertyName } from "./ast.ts";
+import {
+	asyncInsertionOffset,
+	exportedName,
+	hasPromiseCombinatorAncestor,
+	nearestFunction,
+	needsParensForAwait,
+	promiseReturnTypeEdit,
+	propertyName,
+} from "./ast.ts";
 import { isAstNode, isImportSpecifierNode, isNode, isStringLiteral } from "./guards.ts";
 import { fsMessage, fsReplacement, hasFsTrigger, shouldSkipFsCall } from "./fs-triggers.ts";
 
@@ -29,12 +37,25 @@ interface FsBindings {
 	promisesAliases: Set<string>;
 }
 
+interface FixState {
+	readonly source: RuleContext["sourceCode"];
+	readonly converted: Set<number>;
+}
+
+const FS_MODULES: ReadonlySet<string> = new Set([
+	"fs",
+	"node:fs",
+	"fs/promises",
+	"node:fs/promises",
+]);
+
 export function createFsVisitors(context: RuleContext): Visitor {
 	const bindings: FsBindings = {
 		moduleLocals: new Map<string, FsKind>(),
 		namedLocals: new Map<string, string>(),
 		promisesAliases: new Set<string>(),
 	};
+	const fixState: FixState = { source: context.sourceCode, converted: new Set<number>() };
 	return {
 		Program(node) {
 			if (!isNode<ProgramNode>(node, "Program")) return;
@@ -47,85 +68,66 @@ export function createFsVisitors(context: RuleContext): Visitor {
 			if (!isNode<CallExpressionNode>(node, "CallExpression")) return;
 			const symbol = resolveFsCall(node, bindings);
 			if (!symbol || shouldSkipFsCall(symbol, node)) return;
-			const fix = fsFix(symbol, node, context.sourceCode);
+			const edits = fsFix(symbol, node, fixState);
 			context.report({
 				node,
 				message: fsMessage(symbol, node),
-				fix: fix === undefined ? undefined : (fixer) => fixer.replaceTextRange(node.range, fix),
+				fix: edits
+					? (fixer) => edits.map((edit) => fixer.replaceTextRange(edit.range, edit.text))
+					: undefined,
 			});
 		},
 	};
 }
 
-const FUNCTION_TYPES: ReadonlySet<string> = new Set([
-	"FunctionDeclaration",
-	"FunctionExpression",
-	"ArrowFunctionExpression",
-]);
-
-const TIGHTER_PARENT_TYPES: ReadonlySet<string> = new Set([
-	"MemberExpression",
-	"CallExpression",
-	"NewExpression",
-	"TaggedTemplateExpression",
-	"TSNonNullExpression",
-]);
-
-const PROMISE_COMBINATORS: ReadonlySet<string> = new Set(["all", "allSettled", "any", "race"]);
-
-function fsFix(symbol: string, call: CallExpressionNode, source: SourceCode): string | undefined {
+function fsFix(
+	symbol: string,
+	call: CallExpressionNode,
+	state: FixState,
+): readonly AstEdit[] | undefined {
 	if (call.optional) return undefined;
 	const replacement = fsReplacement(symbol, {
 		arguments: call.arguments,
-		text: (node) => source.getText(node),
+		text: (node) => state.source.getText(node),
 	});
 	if (replacement === undefined) return undefined;
-	const ancestors = source.getAncestors(call);
-	const lastAncestor = ancestors.at(-1);
-	const parent = isAstNode(lastAncestor) ? lastAncestor : undefined;
+	const ancestors = state.source.getAncestors(call);
+	const last = ancestors.at(-1);
+	const parent = isAstNode(last) ? last : undefined;
 	if (parent?.type === "ChainExpression") return undefined;
-	if (parent?.type === "AwaitExpression" && parent.argument === call) return replacement;
-	if (!isAsyncContext(ancestors) || isConcurrentContext(ancestors)) return undefined;
+	const callEdit = (text: string): AstEdit => ({ range: [...call.range], text });
+	if (parent?.type === "AwaitExpression" && parent.argument === call)
+		return [callEdit(replacement)];
+	if (hasPromiseCombinatorAncestor(ancestors)) return undefined;
+	const target = nearestFunction(ancestors);
+	if (!target) return undefined;
+	const signatureEdits =
+		"async" in target.fn && target.fn.async === true
+			? []
+			: convertFunction(target.fn, target.parent, state);
+	if (!signatureEdits) return undefined;
 	const awaited = `await ${replacement}`;
-	return needsParens(parent, call) ? `(${awaited})` : awaited;
+	return [
+		callEdit(needsParensForAwait(parent, call) ? `(${awaited})` : awaited),
+		...signatureEdits,
+	];
 }
 
-function isAsyncContext(ancestors: readonly unknown[]): boolean {
-	for (let i = ancestors.length - 1; i >= 0; i -= 1) {
-		const ancestor = ancestors[i];
-		if (!isAstNode(ancestor) || !FUNCTION_TYPES.has(ancestor.type)) continue;
-		return "async" in ancestor && ancestor.async === true;
-	}
-	return false;
-}
-
-function isConcurrentContext(ancestors: readonly unknown[]): boolean {
-	for (let i = ancestors.length - 1; i >= 0; i -= 1) {
-		const ancestor = ancestors[i];
-		if (!isAstNode(ancestor)) continue;
-		if (FUNCTION_TYPES.has(ancestor.type)) return false;
-		if (!isNode<CallExpressionNode>(ancestor, "CallExpression")) continue;
-		if (isPromiseCombinator(ancestor)) return true;
-	}
-	return false;
-}
-
-function isPromiseCombinator(call: CallExpressionNode): boolean {
-	const callee = call.callee;
-	if (!isNode<MemberExpressionNode>(callee, "MemberExpression")) return false;
-	const method = propertyName(callee);
-	if (method === undefined || !PROMISE_COMBINATORS.has(method)) return false;
-	return isNode<IdentifierNode>(callee.object, "Identifier") && callee.object.name === "Promise";
-}
-
-function needsParens(parent: AstNode | undefined, call: AstNode): boolean {
-	if (!parent || !TIGHTER_PARENT_TYPES.has(parent.type)) return false;
-	if (parent.type === "CallExpression" || parent.type === "NewExpression") {
-		return parent.callee === call;
-	}
-	if (parent.type === "MemberExpression") return parent.object === call;
-	if (parent.type === "TaggedTemplateExpression") return "tag" in parent && parent.tag === call;
-	return "expression" in parent && parent.expression === call;
+function convertFunction(
+	fn: AstNode,
+	parent: AstNode | undefined,
+	state: FixState,
+): readonly AstEdit[] | undefined {
+	if ("generator" in fn && fn.generator === true) return undefined;
+	const offset = asyncInsertionOffset(fn, parent);
+	if (offset === undefined) return undefined;
+	const returnType = "returnType" in fn ? fn.returnType : undefined;
+	const promiseEdit = promiseReturnTypeEdit(returnType, state.source);
+	if (promiseEdit === "skip") return undefined;
+	if (state.converted.has(offset)) return [];
+	state.converted.add(offset);
+	const insert: AstEdit = { range: [offset, offset], text: "async " };
+	return promiseEdit ? [insert, promiseEdit] : [insert];
 }
 
 function recordFsImport(bindings: FsBindings, stmt: AstNode): void {

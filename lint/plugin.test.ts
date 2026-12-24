@@ -171,12 +171,13 @@ for (const group of guardCases) {
 const FIX_CASES = (await Bun.file(new URL("./fixtures/fs-fix-cases.json", import.meta.url)).json()) as readonly {
 	readonly code: string;
 	readonly output: string | null;
+	readonly errors?: number;
 }[];
 
 for (const fixCase of FIX_CASES) {
 	tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
 		valid: [],
-		invalid: [{ ...fixCase, errors: 1 }],
+		invalid: [{ ...fixCase, errors: fixCase.errors ?? 1 }],
 	});
 }
 

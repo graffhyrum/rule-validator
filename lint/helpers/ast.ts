@@ -1,21 +1,16 @@
 import type {
+	AstEdit,
 	AstNode,
 	CallExpressionNode,
 	IdentifierNode,
 	LiteralNode,
 	MemberExpressionNode,
 	Scope,
+	SourceCode,
 	UnaryExpressionNode,
 	Variable,
 } from "../oxlint-types.d.ts";
-import { isNode } from "./guards.ts";
-
-export const FS_MODULES: ReadonlySet<string> = new Set([
-	"fs",
-	"node:fs",
-	"fs/promises",
-	"node:fs/promises",
-]);
+import { isAstNode, isNode } from "./guards.ts";
 
 export function propertyName(node: AstNode | undefined): string | undefined {
 	if (!isNode<MemberExpressionNode>(node, "MemberExpression") || node.computed) return undefined;
@@ -74,4 +69,96 @@ export function isInstanceMember(member: AstNode | undefined): boolean {
 	if (!member) return false;
 	if ("static" in member && member.static === true) return false;
 	return INSTANCE_MEMBER_TYPES.has(member.type);
+}
+
+const FUNCTION_TYPES: ReadonlySet<string> = new Set([
+	"FunctionDeclaration",
+	"FunctionExpression",
+	"ArrowFunctionExpression",
+]);
+
+const TIGHTER_PARENT_TYPES: ReadonlySet<string> = new Set([
+	"MemberExpression",
+	"CallExpression",
+	"NewExpression",
+	"TaggedTemplateExpression",
+	"TSNonNullExpression",
+]);
+const PROMISE_COMBINATORS: ReadonlySet<string> = new Set(["all", "allSettled", "any", "race"]);
+
+export function nearestFunction(
+	ancestors: readonly unknown[],
+): { readonly fn: AstNode; readonly parent: AstNode | undefined } | undefined {
+	for (let i = ancestors.length - 1; i >= 0; i -= 1) {
+		const node = ancestors[i];
+		if (!isAstNode(node) || !FUNCTION_TYPES.has(node.type)) continue;
+		const before = ancestors[i - 1];
+		return { fn: node, parent: isAstNode(before) ? before : undefined };
+	}
+	return undefined;
+}
+
+export function asyncInsertionOffset(fn: AstNode, parent: AstNode | undefined): number | undefined {
+	if (
+		(fn.type === "ArrowFunctionExpression" || fn.type === "FunctionExpression") &&
+		parent?.type === "CallExpression"
+	)
+		return undefined;
+	if (fn.type === "FunctionExpression" && parent) {
+		if (parent.type === "AccessorProperty") return undefined;
+		if (parent.type === "MethodDefinition" || parent.type === "Property") {
+			const kind = "kind" in parent ? parent.kind : undefined;
+			if (kind !== (parent.type === "MethodDefinition" ? "method" : "init")) return undefined;
+			return "key" in parent && isAstNode(parent.key) ? parent.key.range[0] : undefined;
+		}
+	}
+	return fn.range[0];
+}
+
+export function promiseReturnTypeEdit(
+	annotation: unknown,
+	source: SourceCode,
+): AstEdit | "skip" | undefined {
+	if (!isAstNode(annotation) || !("typeAnnotation" in annotation)) return undefined;
+	const typeNode = annotation.typeAnnotation;
+	if (!isAstNode(typeNode)) return undefined;
+	if (typeNode.type === "TSTypePredicate") return "skip";
+	const name =
+		typeNode.type === "TSTypeReference" && "typeName" in typeNode ? typeNode.typeName : undefined;
+	const isPromise =
+		isAstNode(name) &&
+		name.type === "Identifier" &&
+		(name.name === "Promise" || name.name === "PromiseLike");
+	return isPromise
+		? undefined
+		: { range: [...annotation.range], text: `: Promise<${source.getText(typeNode)}>` };
+}
+
+export function hasPromiseCombinatorAncestor(ancestors: readonly unknown[]): boolean {
+	for (let i = ancestors.length - 1; i >= 0; i -= 1) {
+		const ancestor = ancestors[i];
+		if (!isAstNode(ancestor)) continue;
+		if (FUNCTION_TYPES.has(ancestor.type)) return false;
+		if (!isNode<CallExpressionNode>(ancestor, "CallExpression")) continue;
+		const callee = ancestor.callee;
+		if (!isNode<MemberExpressionNode>(callee, "MemberExpression")) continue;
+		const method = propertyName(callee);
+		if (
+			method !== undefined &&
+			PROMISE_COMBINATORS.has(method) &&
+			isNode<IdentifierNode>(callee.object, "Identifier") &&
+			callee.object.name === "Promise"
+		)
+			return true;
+	}
+	return false;
+}
+
+export function needsParensForAwait(parent: AstNode | undefined, call: AstNode): boolean {
+	if (!parent || !TIGHTER_PARENT_TYPES.has(parent.type)) return false;
+	if (parent.type === "CallExpression" || parent.type === "NewExpression")
+		return parent.callee === call;
+	if (parent.type === "MemberExpression") return parent.object === call;
+	if (parent.type === "TaggedTemplateExpression") return "tag" in parent && parent.tag === call;
+	return "expression" in parent && parent.expression === call;
 }

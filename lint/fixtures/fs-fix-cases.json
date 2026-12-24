@@ -65,7 +65,7 @@
   },
   {
     "code": "import { readFileSync } from \"node:fs\";\nfunction load() { return readFileSync(\"p\", \"utf8\"); }",
-    "output": null
+    "output": "import { readFileSync } from \"node:fs\";\nasync function load() { return await Bun.file(\"p\").text(); }"
   },
   {
     "code": "import { readFileSync } from \"node:fs\";\nconst text = readFileSync(\"p\", \"utf8\");",
@@ -81,6 +81,59 @@
   },
   {
     "code": "import * as fs from \"node:fs/promises\";\nawait fs?.readFile(\"p\", \"utf8\");",
+    "output": null
+  },
+  {
+    "code": "import { readFileSync } from \"node:fs\";\nfunction load(): string { return readFileSync(\"p\", \"utf8\"); }",
+    "output": "import { readFileSync } from \"node:fs\";\nasync function load(): Promise<string> { return await Bun.file(\"p\").text(); }"
+  },
+  {
+    "code": "import { readFileSync } from \"node:fs\";\nconst load = (): string | null => readFileSync(\"p\", \"utf8\");",
+    "output": "import { readFileSync } from \"node:fs\";\nconst load = async (): Promise<string | null> => await Bun.file(\"p\").text();"
+  },
+  {
+    "code": "import { readFileSync } from \"node:fs\";\nclass Loader { load(): string { return readFileSync(\"p\", \"utf8\"); } }",
+    "output": "import { readFileSync } from \"node:fs\";\nclass Loader { async load(): Promise<string> { return await Bun.file(\"p\").text(); } }"
+  },
+  {
+    "code": "import { readFileSync } from \"node:fs\";\nconst loader = { load(): string { return readFileSync(\"p\", \"utf8\"); } };",
+    "output": "import { readFileSync } from \"node:fs\";\nconst loader = { async load(): Promise<string> { return await Bun.file(\"p\").text(); } };"
+  },
+  {
+    "code": "import * as fs from \"node:fs\";\nfunction save() { fs.writeFileSync(\"p\", \"d\"); }",
+    "output": "import * as fs from \"node:fs\";\nasync function save() { await Bun.write(\"p\", \"d\", { createPath: false }); }"
+  },
+  {
+    "code": "import { readFileSync } from \"node:fs\";\nfunction load(): Promise<string> { return Promise.resolve(readFileSync(\"p\", \"utf8\")); }",
+    "output": "import { readFileSync } from \"node:fs\";\nasync function load(): Promise<string> { return Promise.resolve(await Bun.file(\"p\").text()); }"
+  },
+  {
+    "code": "import { readFileSync } from \"node:fs\";\nasync function outer() { function load(): string { return readFileSync(\"p\", \"utf8\"); } return load(); }",
+    "output": "import { readFileSync } from \"node:fs\";\nasync function outer() { async function load(): Promise<string> { return await Bun.file(\"p\").text(); } return load(); }"
+  },
+  {
+    "code": "import { readFileSync, writeFileSync } from \"node:fs\";\nfunction copy(): void { const text = readFileSync(\"a\", \"utf8\"); writeFileSync(\"b\", text); }",
+    "output": "import { readFileSync, writeFileSync } from \"node:fs\";\nasync function copy(): Promise<void> { const text = await Bun.file(\"a\").text(); await Bun.write(\"b\", text, { createPath: false }); }",
+    "errors": 2
+  },
+  {
+    "code": "import { readFileSync } from \"node:fs\";\nexport default function (): string { return readFileSync(\"p\", \"utf8\"); }",
+    "output": "import { readFileSync } from \"node:fs\";\nexport default async function (): Promise<string> { return await Bun.file(\"p\").text(); }"
+  },
+  {
+    "code": "import { readFileSync } from \"node:fs\";\nfunction* load() { return readFileSync(\"p\", \"utf8\"); }",
+    "output": null
+  },
+  {
+    "code": "import { readFileSync } from \"node:fs\";\nclass Loader { constructor() { readFileSync(\"p\", \"utf8\"); } }",
+    "output": null
+  },
+  {
+    "code": "import { readFileSync } from \"node:fs\";\nclass Loader { get text() { return readFileSync(\"p\", \"utf8\"); } }",
+    "output": null
+  },
+  {
+    "code": "import { readFileSync } from \"node:fs\";\nfunction check(x: unknown): x is string { return readFileSync(\"p\", \"utf8\") === x; }",
     "output": null
   }
 ]

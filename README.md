@@ -114,12 +114,20 @@ and whose arguments carry no callback, spread, or unrecognized option key:
   expression in place.
 - Calls inside an `async` function gain an `await` (parenthesized when the
   result is immediately accessed, e.g. `(await Bun.file(path).stat()).size`).
+- Calls in a non-async enclosing function convert that function to `async`,
+  insert `await` on the Bun replacement, and wrap an explicit return type in
+  `Promise<T>` (e.g. `function load(): string` becomes
+  `async function load(): Promise<string>`). Multiple fixed calls in one
+  function insert `async ` and wrap the return type once.
 
 No fix is emitted for `existsSync` (its `ENOENT -> false` guard needs
 surrounding code), callback-style `node:fs` calls, `Promise.all` combinators
-(inserting `await` would serialize them), optional chains, or calls outside an
-`async` function where adding `await` would be invalid. Existing `node:fs`
-imports are left in place when their last call is fixed.
+(inserting `await` would serialize them), optional chains, top-level calls with
+no enclosing function, generators, class constructors/getters/setters, functions
+with type-predicate return types, or callback functions passed to another call
+(converting them would change what their caller receives). Existing
+`Promise<T>`/`PromiseLike<T>` return annotations are left unchanged. Existing
+`node:fs` imports are left in place when their last call is fixed.
 
 ## Edit hook
 
