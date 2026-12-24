@@ -10,6 +10,12 @@ import { isNode, isStringLiteral } from "./guards.ts";
 
 export type FsCallShape = Pick<CallExpressionNode, "arguments">;
 
+export interface FsFixCall extends FsCallShape {
+	readonly text: (node: AstNode) => string;
+}
+
+type FixBuilder = (call: FsFixCall) => string | undefined;
+
 interface FsTrigger {
 	readonly symbol: string;
 	readonly replacement: string;
@@ -62,6 +68,61 @@ export function hasFsTrigger(symbol: string): boolean {
 
 export function shouldSkipFsCall(symbol: string, call: FsCallShape): boolean {
 	return TRIGGERS.get(symbol)?.guard(call) ?? true;
+}
+
+const FIXES: Readonly<Record<string, FixBuilder>> = {
+	readFile: readFix,
+	readFileSync: readFix,
+	writeFile: writeFix,
+	writeFileSync: writeFix,
+	unlink: unlinkFix,
+	unlinkSync: unlinkFix,
+	copyFile: copyFix,
+	copyFileSync: copyFix,
+	stat: statFix,
+	statSync: statFix,
+};
+
+export function fsReplacement(symbol: string, call: FsFixCall): string | undefined {
+	return FIXES[symbol]?.(call);
+}
+
+function argTexts(call: FsFixCall, min: number, max = min): readonly string[] | undefined {
+	const args = call.arguments;
+	if (args.length < min || args.length > max) return undefined;
+	if (args.some((arg) => isNode<AstNode>(arg, "SpreadElement"))) return undefined;
+	return args.map((arg) => call.text(arg));
+}
+
+function readFix(call: FsFixCall): string | undefined {
+	const texts = argTexts(call, 1, 2);
+	if (!texts || (texts.length === 2 && !isUtf8EncodingArg(call.arguments[1]))) return undefined;
+	const method = encodingOf(call) === undefined ? "bytes" : "text";
+	return `Bun.file(${texts[0]}).${method}()`;
+}
+
+function writeFix(call: FsFixCall): string | undefined {
+	const texts = argTexts(call, 2, 3);
+	if (!texts || (texts.length === 3 && !isSafeWriteOptions(call.arguments[2]))) return undefined;
+	return `Bun.write(${texts[0]}, ${texts[1]}, { createPath: false })`;
+}
+
+function unlinkFix(call: FsFixCall): string | undefined {
+	const texts = argTexts(call, 1);
+	if (!texts) return undefined;
+	return `Bun.file(${texts[0]}).delete()`;
+}
+
+function copyFix(call: FsFixCall): string | undefined {
+	const texts = argTexts(call, 2);
+	if (!texts) return undefined;
+	return `Bun.write(${texts[1]}, Bun.file(${texts[0]}))`;
+}
+
+function statFix(call: FsFixCall): string | undefined {
+	const texts = argTexts(call, 1);
+	if (!texts) return undefined;
+	return `Bun.file(${texts[0]}).stat()`;
 }
 
 export function fsMessage(symbol: string, call: FsCallShape): string {
@@ -122,6 +183,38 @@ function objectProperties(object: AstNode | undefined): readonly PropertyNode[] 
 
 function hasObjectProperty(object: AstNode | undefined, wanted: string): boolean {
 	return objectProperties(object).some((prop) => exportedName(prop.key) === wanted);
+}
+
+function isUtf8EncodingArg(arg: AstNode | undefined): boolean {
+	if (isStringLiteral(arg))
+		return arg.value.toLowerCase() === "utf8" || arg.value.toLowerCase() === "utf-8";
+	const props = objectProperties(arg);
+	return (
+		props.length > 0 &&
+		props.every(
+			(prop) => exportedName(prop.key) === "encoding" && isUtf8String(unwrapAs(prop.value)),
+		)
+	);
+}
+
+function isSafeWriteOptions(arg: AstNode | undefined): boolean {
+	const props = objectProperties(arg);
+	return (
+		props.length > 0 &&
+		props.every((prop) => {
+			const key = exportedName(prop.key);
+			const value = unwrapAs(prop.value);
+			if (key === "flag") return isStringLiteral(value) && value.value === "w";
+			if (key === "encoding") return isUtf8String(value);
+			return false;
+		})
+	);
+}
+
+function isUtf8String(node: AstNode | undefined): boolean {
+	if (!isStringLiteral(node)) return false;
+	const value = node.value.toLowerCase();
+	return value === "utf8" || value === "utf-8";
 }
 
 function objectPropertyString(

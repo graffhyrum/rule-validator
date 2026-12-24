@@ -9,14 +9,15 @@ import type {
 	ProgramNode,
 	PropertyNode,
 	RuleContext,
+	SourceCode,
 	TSExternalModuleReferenceNode,
 	TSImportEqualsDeclarationNode,
 	VariableDeclaratorNode,
 	Visitor,
 } from "../oxlint-types.d.ts";
 import { exportedName, FS_MODULES, propertyName } from "./ast.ts";
-import { isImportSpecifierNode, isNode, isStringLiteral } from "./guards.ts";
-import { fsMessage, hasFsTrigger, shouldSkipFsCall } from "./fs-triggers.ts";
+import { isAstNode, isImportSpecifierNode, isNode, isStringLiteral } from "./guards.ts";
+import { fsMessage, fsReplacement, hasFsTrigger, shouldSkipFsCall } from "./fs-triggers.ts";
 
 export { fsMessage, shouldSkipFsCall };
 
@@ -46,9 +47,85 @@ export function createFsVisitors(context: RuleContext): Visitor {
 			if (!isNode<CallExpressionNode>(node, "CallExpression")) return;
 			const symbol = resolveFsCall(node, bindings);
 			if (!symbol || shouldSkipFsCall(symbol, node)) return;
-			context.report({ node, message: fsMessage(symbol, node) });
+			const fix = fsFix(symbol, node, context.sourceCode);
+			context.report({
+				node,
+				message: fsMessage(symbol, node),
+				fix: fix === undefined ? undefined : (fixer) => fixer.replaceTextRange(node.range, fix),
+			});
 		},
 	};
+}
+
+const FUNCTION_TYPES: ReadonlySet<string> = new Set([
+	"FunctionDeclaration",
+	"FunctionExpression",
+	"ArrowFunctionExpression",
+]);
+
+const TIGHTER_PARENT_TYPES: ReadonlySet<string> = new Set([
+	"MemberExpression",
+	"CallExpression",
+	"NewExpression",
+	"TaggedTemplateExpression",
+	"TSNonNullExpression",
+]);
+
+const PROMISE_COMBINATORS: ReadonlySet<string> = new Set(["all", "allSettled", "any", "race"]);
+
+function fsFix(symbol: string, call: CallExpressionNode, source: SourceCode): string | undefined {
+	if (call.optional) return undefined;
+	const replacement = fsReplacement(symbol, {
+		arguments: call.arguments,
+		text: (node) => source.getText(node),
+	});
+	if (replacement === undefined) return undefined;
+	const ancestors = source.getAncestors(call);
+	const lastAncestor = ancestors.at(-1);
+	const parent = isAstNode(lastAncestor) ? lastAncestor : undefined;
+	if (parent?.type === "ChainExpression") return undefined;
+	if (parent?.type === "AwaitExpression" && parent.argument === call) return replacement;
+	if (!isAsyncContext(ancestors) || isConcurrentContext(ancestors)) return undefined;
+	const awaited = `await ${replacement}`;
+	return needsParens(parent, call) ? `(${awaited})` : awaited;
+}
+
+function isAsyncContext(ancestors: readonly unknown[]): boolean {
+	for (let i = ancestors.length - 1; i >= 0; i -= 1) {
+		const ancestor = ancestors[i];
+		if (!isAstNode(ancestor) || !FUNCTION_TYPES.has(ancestor.type)) continue;
+		return "async" in ancestor && ancestor.async === true;
+	}
+	return false;
+}
+
+function isConcurrentContext(ancestors: readonly unknown[]): boolean {
+	for (let i = ancestors.length - 1; i >= 0; i -= 1) {
+		const ancestor = ancestors[i];
+		if (!isAstNode(ancestor)) continue;
+		if (FUNCTION_TYPES.has(ancestor.type)) return false;
+		if (!isNode<CallExpressionNode>(ancestor, "CallExpression")) continue;
+		if (isPromiseCombinator(ancestor)) return true;
+	}
+	return false;
+}
+
+function isPromiseCombinator(call: CallExpressionNode): boolean {
+	const callee = call.callee;
+	if (!isNode<MemberExpressionNode>(callee, "MemberExpression")) return false;
+	const method = propertyName(callee);
+	if (method === undefined || !PROMISE_COMBINATORS.has(method)) return false;
+	return isNode<IdentifierNode>(callee.object, "Identifier") && callee.object.name === "Promise";
+}
+
+function needsParens(parent: AstNode | undefined, call: AstNode): boolean {
+	if (!parent || !TIGHTER_PARENT_TYPES.has(parent.type)) return false;
+	if (parent.type === "CallExpression" || parent.type === "NewExpression") {
+		return parent.callee === call;
+	}
+	if (parent.type === "MemberExpression") return parent.object === call;
+	if (parent.type === "TaggedTemplateExpression") return "tag" in parent && parent.tag === call;
+	return "expression" in parent && parent.expression === call;
 }
 
 function recordFsImport(bindings: FsBindings, stmt: AstNode): void {

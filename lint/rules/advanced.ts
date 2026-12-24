@@ -41,6 +41,7 @@ export const advancedRules = {
 		meta: {
 			type: "suggestion",
 			docs: { description: "Prefer Bun.file/Bun.write over fs" },
+			fixable: "code",
 			schema: [],
 		},
 		create: createFsVisitors,

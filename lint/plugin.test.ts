@@ -168,6 +168,18 @@ for (const group of guardCases) {
 	});
 }
 
+const FIX_CASES = (await Bun.file(new URL("./fixtures/fs-fix-cases.json", import.meta.url)).json()) as readonly {
+	readonly code: string;
+	readonly output: string | null;
+}[];
+
+for (const fixCase of FIX_CASES) {
+	tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
+		valid: [],
+		invalid: [{ ...fixCase, errors: 1 }],
+	});
+}
+
 describe("prefer-bun-file-io trigger table", () => {
 	it("documents every trigger in README.md", async () => {
 		const readme = await Bun.file(new URL("../README.md", import.meta.url)).text();

@@ -71,11 +71,11 @@ do not call the type checker.
 
 ## `prefer-bun-file-io` trigger table
 
-`lint/helpers/fs.ts` owns the single trigger table used by the rule, its
-diagnostics, and the tests below. A call fires only when a differential probe
-against the pinned Bun runtime measured a behavior-preserving replacement for
-its argument shape. All Bun replacements are asynchronous, so sync `node:fs`
-callers must `await` them.
+`lint/helpers/fs-triggers.ts` owns the single trigger table used by the rule, its
+diagnostics, its auto-fixes, and the tests below. A call fires only when a
+differential probe against the pinned Bun runtime measured a behavior-preserving
+replacement for its argument shape. All Bun replacements are asynchronous, so
+sync `node:fs` callers must `await` them.
 
 | Symbol          | Bun replacement                                                                         | Static guard (skip when)                               |
 | --------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |
@@ -104,6 +104,22 @@ node:fs is fast`), so directory APIs are not triggers. Probes against
 `Bun.Glob` omits dotfiles by default, `Bun.file().stat()` follows symlinks,
 `Bun.file().delete()` reports `EISDIR` where `rm` reports `ERR_FS_EISDIR`, and
 `stat()` cannot substitute for `realpath()`.
+
+### Auto-fixes
+
+`bun lint --fix` rewrites calls that have a single-expression Bun replacement
+and whose arguments carry no callback, spread, or unrecognized option key:
+
+- Already-awaited calls (`await readFile(path, "utf8")`) become the Bun
+  expression in place.
+- Calls inside an `async` function gain an `await` (parenthesized when the
+  result is immediately accessed, e.g. `(await Bun.file(path).stat()).size`).
+
+No fix is emitted for `existsSync` (its `ENOENT -> false` guard needs
+surrounding code), callback-style `node:fs` calls, `Promise.all` combinators
+(inserting `await` would serialize them), optional chains, or calls outside an
+`async` function where adding `await` would be invalid. Existing `node:fs`
+imports are left in place when their last call is fixed.
 
 ## Edit hook
 
