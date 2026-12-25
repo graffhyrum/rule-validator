@@ -127,6 +127,12 @@ const guardCases = [
 			"readFileSync(\"path\", \"base64\");",
 			"readFileSync(\"path\", { encoding: \"hex\" });",
 			"readFileSync(\"path\", { flag: \"r+\" });",
+			"readFileSync(\"path\", encoding);",
+			"readFile(\"path\", encoding);",
+			"readFileSync(\"path\", { encoding });",
+			"readFileSync(\"path\", { ...options });",
+			"readFileSync(\"path\", options);",
+			"readFileSync(\"path\", cond ? \"utf8\" : encoding);",
 		],
 	},
 	{
@@ -137,6 +143,13 @@ const guardCases = [
 			"writeFile(\"path\", \"data\", { flag: \"wx\" });",
 			"writeFile(\"path\", \"data\", { mode: 0o755 });",
 			"writeFile(\"path\", \"data\", { encoding: \"latin1\" });",
+			"writeFile(\"path\", \"data\", options);",
+			"writeFileSync(\"path\", \"data\", options);",
+			"writeFile(\"path\", \"data\", { flag });",
+			"writeFile(\"path\", \"data\", { encoding });",
+			"writeFile(\"path\", \"data\", { ...options });",
+			"writeFile(\"path\", \"data\", cond ? { flag: \"w\" } : options);",
+			"writeFile(\"path\", \"data\", { flag: \"wx\" } as const);",
 		],
 	},
 	{
@@ -167,6 +180,17 @@ for (const group of guardCases) {
 		invalid: [{ code: code(group.invalid), errors: 1 }],
 	});
 }
+
+tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
+	valid: [
+		`import { writeFile } from "node:fs/promises";
+export const nodeLockPort = {
+	writeFile: (path: string, contents: string, options?: { readonly flag: "wx" }) =>
+		writeFile(path, contents, options),
+};`,
+	],
+	invalid: [],
+});
 
 const FIX_CASES = (await Bun.file(new URL("./fixtures/fs-fix-cases.json", import.meta.url)).json()) as readonly {
 	readonly code: string;
