@@ -25,13 +25,8 @@ import {
 	syncContractSkip,
 } from "./ast.ts";
 import { isAstNode, isImportSpecifierNode, isNode, isStringLiteral } from "./guards.ts";
-import {
-	fsMessage,
-	fsReplacement,
-	hasFsTrigger,
-	shouldSkipFsCall,
-	shouldSkipFsFile,
-} from "./fs-triggers.ts";
+import { fsMessage, fsReplacement, hasFsTrigger, shouldSkipFsCall } from "./fs-triggers.ts";
+import { shouldSkipFsFile } from "../rules/fs-file.ts";
 
 export { fsMessage, shouldSkipFsCall };
 
