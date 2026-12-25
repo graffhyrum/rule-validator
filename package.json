@@ -20,12 +20,17 @@
 		"type": "git",
 		"url": "git+https://github.com/graffhyrum/rule-validator.git"
 	},
+	"bin": {
+		"rule-validator-migrate": "migrate/cli.ts"
+	},
 	"files": [
 		"lint",
+		"migrate",
 		"README.md",
 		"CHANGELOG.md",
 		"LICENSE",
-		"!**/*.test.*"
+		"!**/*.test.*",
+		"!migrate/test/**"
 	],
 	"type": "module",
 	"publishConfig": {
@@ -34,6 +39,7 @@
 	},
 	"scripts": {
 		"validate": "bun lint --no-script --config lint/.oxlintrc.json",
+		"migrate": "bun migrate/cli.ts",
 		"test": "AGENT=1 bun test --no-script ",
 		"test:coverage": "bun quality-gate/checks/coverage-threshold.ts",
 		"typecheck": "bun check",
@@ -41,7 +47,6 @@
 		"fmt:check": "bun fmt --no-script --check",
 		"lint": "bun lint --type-aware --no-script",
 		"lint:fix": "bun lint --fix --type-aware --no-script",
-		"rules": "bun run validate",
 		"stepdown": "stepdown-rule \"quality-gate/**/*.ts\" \"git-hooks/**/*.ts\"",
 		"crap4ts": "bun quality-gate/checks/crap4ts.ts",
 		"deslop-please-ts": "deslop-please-ts",

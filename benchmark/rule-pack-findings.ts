@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { manifestPath } from "./manifest-path.ts";
 import { CANONICAL_RULE_IDS } from "./rule-ids.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -35,13 +36,6 @@ function defaultRunner(rels: readonly string[]) {
 	return Promise.resolve(report.diagnostics);
 }
 
-function relativePath(filename: string) {
-	const path = filename.startsWith("file://") ? new URL(filename).pathname : filename;
-	const prefix = `${ROOT}/`;
-
-	return path.startsWith(prefix) ? path.slice(prefix.length) : path;
-}
-
 export async function readRulePackFindings(
 	rels: readonly string[],
 	runner: FindingsRunner = defaultRunner,
@@ -61,7 +55,7 @@ export async function readRulePackFindings(
 			throw new Error(`unexpected rule id ${diagnostic.code}`);
 		}
 
-		const rel = relativePath(diagnostic.filename);
+		const rel = manifestPath(ROOT, diagnostic.filename);
 		const key = `${rel}|${rule}`;
 
 		if (pairs.has(key)) continue;

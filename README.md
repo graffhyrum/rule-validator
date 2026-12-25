@@ -52,6 +52,37 @@ The pack enables `typescript/no-non-null-assertion` and eleven `rv/*` rules.
 Every finding is an error. The `rv/*` rules inspect syntax and bindings, so they
 do not call the type checker.
 
+## Migrate from v1
+
+Run the migration from the root of a repository that still uses the old gate.
+
+```bash
+bunx @graffhyrum/rule-validator migrate --dry-run
+bunx @graffhyrum/rule-validator migrate
+```
+
+`--dry-run` prints every change and writes nothing. The default run backs up
+each original under `.rule-validator-migrate/backup/`, writes a new gate
+command, extends your oxlint config with the rule pack, installs the edit
+hooks, and prints the exact `cp` and `rm` commands that undo it. A second run
+is a no-op. `--format json` emits the same plan and result as machine-readable
+output. Running the local script works too: `bun run migrate [options] [root]`.
+
+The migration detects one consumer config at the root (`.oxlintrc.json`,
+`.oxlintrc.jsonc`, or `oxlint.config.ts`) and adds the matching pack to its
+`extends`. It creates a `.oxlintrc.json` when none exists, and flags the
+situation without guessing when more than one config is present. It adds the
+`ruleValidatorConfig` import and extends entry for a TypeScript config.
+
+The new gate command uses `bun lint --no-script --deny-warnings` with explicit
+`--files` paths, including test files that ordinary discovery would miss. A
+`--files-from` list becomes a small `scripts/rule-validator-gate.ts` wrapper so
+the list still drives the gate. Neither command passes `--config`, because your
+config supplies the pack. `rule-validator.config.json` and baseline files move
+into the backup rather than being converted silently. Usages that have no v2
+equivalent, such as `--report json`, `doctor`, and baselines used for debt, are
+listed under `Flags` for a human to resolve.
+
 ## Rules
 
 | Rule                        | Blocks                                                                         |
@@ -145,9 +176,10 @@ This repo checks every file an agent writes. `.cursor/hooks.json` runs
 }
 ```
 
-Copy those entries into a consumer's `.cursor/hooks.json` and point the script
-at the installed rule pack. Generated corpus files and files outside the
-workspace are skipped.
+The migration writes these entries into a consumer's `.cursor/hooks.json`
+instead. The shipped `lint/rules-after-edit.ts` resolves its config from its
+own location in `node_modules`, so it works from any consumer root. Generated
+corpus files and files outside the workspace are skipped.
 
 ## Exceptions
 
@@ -175,7 +207,8 @@ bun run vet
 rule. `benchmark/generate-corpus.ts` writes a deterministic dirty corpus, and
 `bun benchmark/check.ts` checks the rule pack against the corpus manifest.
 
-The package no longer ships a CLI, baselines, a `doctor` command, or the two
-JSON report formats. Consumers that called `rule-validator --files-from` must
-extend the pack from their own oxlint config as shown above, run
-`bun lint --no-script <files>`, and handle their own baseline policy.
+The package no longer ships the old gate CLI, baselines, a `doctor` command, or
+the two JSON report formats. `rule-validator-migrate` is the only CLI it ships.
+Consumers that called `rule-validator --files-from` must extend the pack from
+their own oxlint config as shown above, run `bun lint --no-script <files>`, and
+handle their own baseline policy.
