@@ -190,6 +190,14 @@ export const nodeLockPort = {
 	writeFile: (path: string, contents: string, options?: { readonly flag: "wx" }) =>
 		writeFile(path, contents, options),
 };`,
+		`import { writeFile } from "node:fs";
+type Opts = { readonly flag: "wx" };
+declare const options: Opts;
+writeFile("path", "data", options);`,
+		`import { writeFile } from "node:fs";
+import type { WriteFileOptions } from "node:fs";
+declare const options: WriteFileOptions;
+writeFile("path", "data", options);`,
 	],
 	invalid: [],
 });
@@ -215,6 +223,21 @@ writeFile("path", "data", cb);`,
 function cb() {}
 writeFile("path", "data", cb);`,
 			errors: 1,
+		},
+		{
+			code: `import { writeFile, writeFileSync } from "node:fs";
+type Cb = () => void;
+declare const cb: Cb;
+writeFile("path", "data", cb);
+writeFileSync("path", "data", cb);`,
+			errors: 2,
+		},
+		{
+			code: `import { writeFile, writeFileSync } from "node:fs";
+declare const cb: NodeJS.NoParamCallback;
+writeFile("path", "data", cb);
+writeFileSync("path", "data", cb);`,
+			errors: 2,
 		},
 	],
 });

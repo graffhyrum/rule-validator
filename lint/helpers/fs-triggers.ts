@@ -3,13 +3,13 @@ import { dirname, join } from "node:path";
 import type {
 	AstNode,
 	CallExpressionNode,
-	IdentifierNode,
 	ObjectExpressionNode,
 	PropertyNode,
 	TSAsExpressionNode,
 	Scope,
 } from "../oxlint-types.d.ts";
-import { exportedName, findVariable } from "./ast.ts";
+import { exportedName } from "./ast.ts";
+import { isCallback, isProvenCallback } from "../rules/fs-callback.ts";
 import { isNode, isStringLiteral } from "./guards.ts";
 
 const NODE_SHEBANG = /^#!.*(?:\/|\s|=)(?:node|deno)(?:\s|$)/;
@@ -214,38 +214,6 @@ function canInspectOptions(call: FsCallShape, optionIndex: number): boolean {
 		return true;
 	}
 	return isInspectableOptionsObject(option);
-}
-
-function isCallback(node: AstNode | undefined): boolean {
-	return node?.type === "FunctionExpression" || node?.type === "ArrowFunctionExpression";
-}
-
-function isProvenCallback(node: AstNode, call: FsCallShape): boolean {
-	if (!isNode<IdentifierNode>(node, "Identifier") || !call.scope) return false;
-	const variable = findVariable(call.scope, node.name);
-	if (!variable) return false;
-	return variable.defs.some((def) => {
-		if (def.type === "FunctionName") return true;
-		if (annotationType(def.name) === "TSFunctionType") return true;
-		const init =
-			def.node && "init" in def.node
-				? unwrapAs((def.node.init ?? undefined) as AstNode | undefined)
-				: undefined;
-		return init !== undefined && isCallback(init);
-	});
-}
-
-function annotationType(node: unknown): string | undefined {
-	if (!node || typeof node !== "object" || !("typeAnnotation" in node)) return undefined;
-	const annotation = node.typeAnnotation;
-	if (!annotation || typeof annotation !== "object" || !("typeAnnotation" in annotation)) {
-		return undefined;
-	}
-	const inner = annotation.typeAnnotation;
-	if (!inner || typeof inner !== "object" || !("type" in inner) || typeof inner.type !== "string") {
-		return undefined;
-	}
-	return inner.type;
 }
 
 function isInspectableOptionsObject(node: AstNode): boolean {
