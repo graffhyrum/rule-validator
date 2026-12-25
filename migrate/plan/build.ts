@@ -57,15 +57,15 @@ export async function buildPlan(root: string) {
 
 		if (text === null) continue;
 
-		const result = rewriteText(text);
+		const result = rewriteText(text, singleQuoteEscape(path));
 
 		for (const detail of result.flags) flags.push({ path, detail });
+
+		if (result.usesWrapper) needsWrapper = true;
 
 		if (result.after === text) continue;
 
 		actions.push({ kind: "rewrite", path, before: text, after: result.after });
-
-		if (result.after.includes(WRAPPER_PATH)) needsWrapper = true;
 	}
 
 	const packageText = await read(root, "package.json");
@@ -75,6 +75,8 @@ export async function buildPlan(root: string) {
 
 		for (const detail of result.flags) flags.push({ path: "package.json", detail });
 
+		if (result.usesWrapper) needsWrapper = true;
+
 		if (result.after !== packageText) {
 			actions.push({
 				kind: "rewrite",
@@ -82,8 +84,6 @@ export async function buildPlan(root: string) {
 				before: packageText,
 				after: result.after,
 			});
-
-			if (result.after.includes(WRAPPER_PATH)) needsWrapper = true;
 		}
 	}
 
@@ -108,8 +108,16 @@ export async function buildPlan(root: string) {
 
 	const wrapper = await read(root, WRAPPER_PATH);
 
-	if (needsWrapper && wrapper !== WRAPPER_SOURCE) {
-		actions.push({ kind: "write", path: WRAPPER_PATH, content: WRAPPER_SOURCE });
+	if (needsWrapper) {
+		if (wrapper !== WRAPPER_SOURCE)
+			actions.push({ kind: "write", path: WRAPPER_PATH, content: WRAPPER_SOURCE });
+	} else if (wrapper !== null) {
+		const result = rewriteText(wrapper, singleQuoteEscape(WRAPPER_PATH));
+
+		for (const detail of result.flags) flags.push({ path: WRAPPER_PATH, detail });
+
+		if (result.after !== wrapper)
+			actions.push({ kind: "rewrite", path: WRAPPER_PATH, before: wrapper, after: result.after });
 	}
 
 	for (const path of [LEGACY_CONFIG, ...LEGACY_BASELINES]) {
@@ -153,6 +161,7 @@ function rewriteScripts(text: string) {
 	const scripts = parsed.scripts;
 	const flags: string[] = [];
 	let changed = false;
+	let usesWrapper = false;
 
 	for (const [name, value] of Object.entries(scripts)) {
 		if (typeof value !== "string") continue;
@@ -161,6 +170,8 @@ function rewriteScripts(text: string) {
 
 		for (const detail of result.flags) flags.push(`script ${name}: ${detail}`);
 
+		if (result.usesWrapper) usesWrapper = true;
+
 		if (result.after === value) continue;
 
 		scripts[name] = result.after;
@@ -168,9 +179,13 @@ function rewriteScripts(text: string) {
 		changed = true;
 	}
 
-	if (!changed) return { after: text, flags };
+	if (!changed) return { after: text, flags, usesWrapper };
 
-	return { after: `${JSON.stringify(parsed, null, "\t")}\n`, flags };
+	return { after: `${JSON.stringify(parsed, null, "\t")}\n`, flags, usesWrapper };
+}
+
+function singleQuoteEscape(path: string) {
+	return path.endsWith(".yml") || path.endsWith(".yaml") ? "''" : "\\'";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

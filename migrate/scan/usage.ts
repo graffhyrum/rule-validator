@@ -73,6 +73,12 @@ function readCommand(line: string, bin: number) {
 		}
 
 		if (collecting) {
+			if (hasExpansion(token, value)) {
+				unconvertible.push("shell expansion needs manual migration");
+
+				break;
+			}
+
 			if (!isPath(value)) break;
 
 			files.push(value);
@@ -125,6 +131,9 @@ function readCommand(line: string, bin: number) {
 			index += 1;
 
 			end = tokenEnd(next, argument);
+
+			if (hasExpansion(next, argument))
+				unconvertible.push("shell expansion needs manual migration");
 
 			if (value === "--files-from") filesFrom = argument;
 			else if (value === "--report") unconvertible.push(`--report ${argument}`);
@@ -221,4 +230,10 @@ function isFlag(value: string) {
 
 function isPath(value: string) {
 	return !isFlag(value) && /[./]/.test(value) && !/[|&;]/.test(value);
+}
+
+function hasExpansion(token: Token, value: string) {
+	if (token.value.startsWith("'") && token.value.endsWith("'")) return false;
+
+	return /[`$]/.test(value);
 }

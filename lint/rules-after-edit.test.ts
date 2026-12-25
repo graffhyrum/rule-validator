@@ -93,4 +93,15 @@ describe("rules-after-edit hook", () => {
 		expect(seen?.options).toEqual({ stdout: "pipe", stderr: "pipe" });
 		expect(run.exitCode).toBe(1);
 	});
+
+	it("reads the payload and emits a hook response through the local wrapper", async () => {
+		const run = Bun.spawn(["bun", ".cursor/hooks/rules-after-edit.ts"], {
+			stdin: new Blob([`${JSON.stringify({ file_path: "README.md" })}\n`]),
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		const stdout = await new Response(run.stdout).text();
+		expect(await run.exited).toBe(0);
+		expect(stdout).toBe("{}\n");
+	});
 });

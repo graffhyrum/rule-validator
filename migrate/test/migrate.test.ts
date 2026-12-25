@@ -1,8 +1,10 @@
 import { beforeEach, afterEach, describe, expect, it } from "bun:test";
-import { mkdir, rm } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { applyPlan } from "../apply/apply.ts";
 import { parseArgs } from "../cli.ts";
+import { PACK_JSONC, RULE_VALIDATOR_CONFIG, V2_COMMAND } from "../plan/pack.ts";
 import { BACKUP_DIR, HOOK_PATH, WRAPPER_PATH } from "../plan/paths.ts";
 import { buildPlan } from "../plan/build.ts";
 import type { Action, Plan } from "../plan/types.ts";
@@ -286,8 +288,8 @@ describe("rule-validator migrate", () => {
 		const text = formatText({ plan, result, dryRun: false });
 		expect(text).toContain("Rollback:");
 		expect(text).not.toContain("Rollback: nothing to undo.");
-		expect(text).toContain(`rm '.oxlintrc.json'`);
-		expect(text).toContain(`rm -rf '${BACKUP_DIR}'`);
+		expect(text).toContain(`rm -- '.oxlintrc.json'`);
+		expect(text).toContain(`rm -rf -- '${BACKUP_DIR}'`);
 	});
 
 	it("single-quotes rollback paths so metacharacters stay literal", () => {
@@ -301,8 +303,53 @@ describe("rule-validator migrate", () => {
 			},
 			dryRun: false,
 		});
-		expect(text).toContain(`cp 'backups/it'\\''s.ts' 'a $(touch pwned).ts'`);
+		expect(text).toContain(`cp -- 'backups/it'\\''s.ts' 'a $(touch pwned).ts'`);
 		expect(text).not.toContain('"');
+	});
+
+	it("terminates options in generated removal commands", () => {
+		const text = formatText({
+			plan: { actions: [], flags: [] },
+			result: {
+				applied: [],
+				skipped: [],
+				created: ["-gate.sh"],
+				rollback: [],
+			},
+			dryRun: false,
+		});
+		expect(text).toContain("rm -- '-gate.sh'");
+		expect(text).toContain(`rm -rf -- '${BACKUP_DIR}'`);
+	});
+
+	it("runs printed rollback commands from another directory with hyphenated names", async () => {
+		const outer = await mkdtemp(join(tmpdir(), "rv-rollback-"));
+		const target = join(outer, "consumer");
+		await mkdir(resolve(target, BACKUP_DIR, "backup"), { recursive: true });
+		await Bun.write(resolve(target, "-gate.sh"), "migrated\n");
+		await Bun.write(resolve(target, BACKUP_DIR, "backup", "-gate.sh"), "original\n");
+		const text = formatText({
+			plan: { actions: [], flags: [] },
+			result: {
+				applied: [],
+				skipped: [],
+				created: [],
+				rollback: [
+					{
+						original: "-gate.sh",
+						backup: `${BACKUP_DIR}/backup/-gate.sh`,
+					},
+				],
+			},
+			dryRun: false,
+			root: target,
+		});
+		const command = text.split("\n").find((line) => line.startsWith("  cd -- "));
+		expect(command).toBeDefined();
+		const run = Bun.spawnSync(["sh", "-c", command ?? ""], { cwd: outer, stdout: "pipe", stderr: "pipe" });
+		expect(run.exitCode).toBe(0);
+		expect(await Bun.file(resolve(target, "-gate.sh")).text()).toBe("original\n");
+		await rm(outer, { recursive: true, force: true });
 	});
 
 	it("writes one wrapper action and backs up its pre-migration bytes", async () => {
@@ -315,6 +362,191 @@ describe("rule-validator migrate", () => {
 		const result = await applyOnce(root);
 		const backup = result.rollback.find((entry) => entry.original === WRAPPER_PATH);
 		expect(backup !== undefined && (await read(backup.backup))).toBe(original);
+	});
+
+	it("rejects recovery journal paths that escape the migration root", async () => {
+		await Bun.write(
+			resolve(root, BACKUP_DIR, "manifest.json"),
+			`${JSON.stringify({
+				entries: [{ original: "../outside.txt", backup: `${BACKUP_DIR}/backup/a.txt` }],
+				created: [],
+			})}\n`,
+		);
+		await expect(applyPlan(root, { actions: [], flags: [] })).rejects.toThrow();
+		expect(await exists(`${BACKUP_DIR}/paths.txt`)).toBe(false);
+	});
+
+	it("rejects recovery journal backup paths outside the backup directory", async () => {
+		await Bun.write(
+			resolve(root, BACKUP_DIR, "manifest.json"),
+			`${JSON.stringify({
+				entries: [{ original: "src/a.ts", backup: `${BACKUP_DIR}/outside.txt` }],
+				created: [],
+			})}\n`,
+		);
+		await expect(applyPlan(root, { actions: [], flags: [] })).rejects.toThrow();
+		expect(await exists(`${BACKUP_DIR}/paths.txt`)).toBe(false);
+	});
+
+	it("stops when an existing recovery journal is truncated", async () => {
+		const original = '{"entries":[{"original":"a.ts","backup":".rule-validator-migrate/backup/a.ts"}],';
+		await Bun.write(resolve(root, BACKUP_DIR, "manifest.json"), original);
+		await expect(applyPlan(root, { actions: [], flags: [] })).rejects.toThrow();
+		expect(await read(`${BACKUP_DIR}/manifest.json`)).toBe(original);
+		expect(await exists(`${BACKUP_DIR}/paths.txt`)).toBe(false);
+	});
+
+	it("encodes shell quoting for a single-quoted TypeScript string literal", async () => {
+		await Bun.write(
+			resolve(root, "scripts/check.ts"),
+			`const GATE = 'bunx rule-validator --files src/a.ts';\n`,
+		);
+		const action = rewriteFor(await buildPlan(root), "scripts/check.ts");
+		expect(action?.after).toBe(
+			`const GATE = 'bun lint --no-script --deny-warnings \\'src/a.ts\\'';\n`,
+		);
+		expect(() => new Bun.Transpiler({ loader: "ts" }).transformSync(action?.after ?? "")).not.toThrow();
+	});
+
+	it("encodes shell quoting for a single-quoted YAML scalar", async () => {
+		await Bun.write(
+			resolve(root, ".github/workflows/ci.yml"),
+			"run: 'bunx rule-validator --files src/a.ts'\n",
+		);
+		const action = rewriteFor(await buildPlan(root), ".github/workflows/ci.yml");
+		expect(action?.after).toBe("run: 'bun lint --no-script --deny-warnings ''src/a.ts'''\n");
+	});
+
+	it("flags a shell expansion in a generated-list argument instead of quoting it literally", async () => {
+		await rm(resolve(root, ".githooks/pre-commit"));
+		await Bun.write(
+			resolve(root, "package.json"),
+			`${JSON.stringify({ scripts: { check: 'rule-validator --files-from "$FILE_LIST"' } })}\n`,
+		);
+		const plan = await buildPlan(root);
+		expect(plan.actions.some((action) => action.path === WRAPPER_PATH)).toBe(false);
+		expect(
+			plan.flags.some(
+				(flag) => flag.path === "package.json" && flag.detail.includes("shell expansion"),
+			),
+		).toBe(true);
+	});
+
+	it("flags a shell expansion in an explicit-file argument", async () => {
+		await Bun.write(
+			resolve(root, "package.json"),
+			`${JSON.stringify({ scripts: { check: 'rule-validator --files "$FILE_LIST"' } })}\n`,
+		);
+		const plan = await buildPlan(root);
+		expect(
+			plan.flags.some(
+				(flag) => flag.path === "package.json" && flag.detail.includes("shell expansion"),
+			),
+		).toBe(true);
+		expect((await read("package.json")).includes("$FILE_LIST")).toBe(true);
+	});
+
+	it("does not replace an unrelated existing wrapper when no list is generated", async () => {
+		await rm(resolve(root, ".githooks/pre-commit"));
+		const gate = "const files = ['src/a.ts'];\nexport default files;\n";
+		await Bun.write(resolve(root, WRAPPER_PATH), gate);
+		await Bun.write(
+			resolve(root, "package.json"),
+			`${JSON.stringify({
+				scripts: {
+					gate: `bun ${WRAPPER_PATH}`,
+					validate: "rule-validator --files src/a.ts",
+				},
+			})}\n`,
+		);
+		const plan = await buildPlan(root);
+		expect(plan.actions.some((action) => action.path === WRAPPER_PATH)).toBe(false);
+		expect(rewriteFor(plan, "package.json")?.after).toContain(V2_COMMAND);
+	});
+
+	it("rewrites v1 commands inside an existing wrapper when no generated replacement is needed", async () => {
+		await rm(resolve(root, ".githooks/pre-commit"));
+		const original = 'const GATE = "rule-validator --files src/a.ts";\n';
+		await Bun.write(resolve(root, WRAPPER_PATH), original);
+		await Bun.write(
+			resolve(root, "package.json"),
+			`${JSON.stringify({ scripts: { gate: `bun ${WRAPPER_PATH}` } })}\n`,
+		);
+		const plan = await buildPlan(root);
+		const actions = plan.actions.filter((action) => action.path === WRAPPER_PATH);
+		expect(actions.length).toBe(1);
+		expect(actions[0]?.kind).toBe("rewrite");
+		const result = await applyOnce(root);
+		const backup = result.rollback.find((entry) => entry.original === WRAPPER_PATH);
+		expect(backup !== undefined && (await read(backup.backup))).toBe(original);
+		expect(await read(WRAPPER_PATH)).toContain(V2_COMMAND);
+	});
+
+	it("ignores commented-out extends in a JSONC config", async () => {
+		const original = '{\n\t// "extends": ["./base.json"]\n\t"rules": {}\n}\n';
+		await Bun.write(resolve(root, ".oxlintrc.jsonc"), original);
+		const plan = await buildPlan(root);
+		const action = rewriteFor(plan, ".oxlintrc.jsonc");
+		expect(action?.after).toContain(JSONC_EXTENDS);
+		expect(action?.after).toContain('// "extends": ["./base.json"]');
+		await applyOnce(root);
+		expect(rewriteFor(await buildPlan(root), ".oxlintrc.jsonc")).toBeUndefined();
+	});
+
+	it("finds the root brace after a leading JSONC comment", async () => {
+		const original = '// { "extends": ["./base.json"] }\n{\n\t"rules": {}\n}\n';
+		await Bun.write(resolve(root, ".oxlintrc.jsonc"), original);
+		const action = rewriteFor(await buildPlan(root), ".oxlintrc.jsonc");
+		expect(action?.after).toBe(
+			`// { "extends": ["./base.json"] }\n{\n\t"extends": ["${PACK_JSONC}"],\n\t"rules": {}\n}\n`,
+		);
+	});
+
+	it("does not duplicate an existing single-quoted config import", async () => {
+		const original = `import { defineConfig } from "oxlint";\nimport { ruleValidatorConfig } from '@graffhyrum/rule-validator/lint/config.mjs';\nexport default defineConfig({ extends: [ruleValidatorConfig] });\n`;
+		await Bun.write(resolve(root, "oxlint.config.ts"), original);
+		const plan = await buildPlan(root);
+		expect(plan.actions.some((action) => action.path === "oxlint.config.ts")).toBe(false);
+	});
+
+	it("adds extends without duplicating an existing differently quoted import", async () => {
+		const original = `import { defineConfig } from "oxlint";\nimport { ruleValidatorConfig } from '@graffhyrum/rule-validator/lint/config.mjs';\nexport default defineConfig({});\n`;
+		await Bun.write(resolve(root, "oxlint.config.ts"), original);
+		const action = rewriteFor(await buildPlan(root), "oxlint.config.ts");
+		expect(action?.after).toContain(TS_EXTENDS);
+		expect(action?.after.match(/import \{ ruleValidatorConfig \}/g)?.length).toBe(1);
+	});
+
+	it("flags a nonliteral extends expression without inserting a duplicate property", async () => {
+		const original = "const bases = [];\nexport default defineConfig({ extends: bases });\n";
+		await Bun.write(resolve(root, "oxlint.config.ts"), original);
+		const plan = await buildPlan(root);
+		expect(plan.actions.some((action) => action.path === "oxlint.config.ts")).toBe(false);
+		expect(plan.flags.some((flag) => flag.path === "oxlint.config.ts")).toBe(true);
+	});
+
+	it("merges into a quoted extends property", async () => {
+		const original = 'export default defineConfig({ "extends": [] });\n';
+		await Bun.write(resolve(root, "oxlint.config.ts"), original);
+		const action = rewriteFor(await buildPlan(root), "oxlint.config.ts");
+		expect(action?.after).toContain(`"extends": [${RULE_VALIDATOR_CONFIG}]`);
+		expect(action?.after.match(/["']?\bextends["']?\s*:/g)?.length).toBe(1);
+	});
+
+	it("keeps the previous manifest when writing a replacement fails", async () => {
+		const before = '{"entries":[],"created":[]}\n';
+		await Bun.write(resolve(root, BACKUP_DIR, "manifest.json"), before);
+		const script = `import { saveJournal } from ${JSON.stringify(
+			resolve(import.meta.dir, "../apply/journal.ts"),
+		)};\nawait saveJournal(${JSON.stringify(root)}, { entries: [], created: ["x".repeat(4000)] });\n`;
+		const runner = resolve(root, "save.ts");
+		await Bun.write(runner, script);
+		const run = Bun.spawnSync(["sh", "-c", 'ulimit -f 1; exec bun "$1"', "sh", runner], {
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		expect(run.exitCode).not.toBe(0);
+		expect(await read(`${BACKUP_DIR}/manifest.json`)).toBe(before);
 	});
 
 	async function read(path: string): Promise<string> {

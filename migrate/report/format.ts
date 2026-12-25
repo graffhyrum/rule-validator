@@ -6,6 +6,7 @@ export type Report = {
 	readonly plan: Plan;
 	readonly result: ApplyResult | undefined;
 	readonly dryRun: boolean;
+	readonly root?: string;
 };
 
 export function formatText(report: Report) {
@@ -28,7 +29,7 @@ export function formatText(report: Report) {
 	lines.push(`Skipped (${report.result.skipped.length}): ${list(report.result.skipped)}`);
 
 	if (report.result.rollback.length > 0 || report.result.created.length > 0)
-		lines.push(...rollbackLines(report.result));
+		lines.push(...rollbackLines(report.result, report.root));
 	else lines.push("Rollback: nothing to undo.");
 
 	return `${lines.join("\n")}\n`;
@@ -67,14 +68,16 @@ function flagLines(plan: Plan) {
 	return ["Flags:", ...plan.flags.map((flag) => `  ${flag.path}: ${flag.detail}`)];
 }
 
-function rollbackLines(result: ApplyResult) {
+function rollbackLines(result: ApplyResult, root: string | undefined) {
+	const prefix = root === undefined ? "" : `cd -- ${shellQuote(root)} && `;
+
 	return [
 		"Rollback:",
 		...result.rollback.map(
-			(entry) => `  cp ${shellQuote(entry.backup)} ${shellQuote(entry.original)}`,
+			(entry) => `  ${prefix}cp -- ${shellQuote(entry.backup)} ${shellQuote(entry.original)}`,
 		),
-		...result.created.map((path) => `  rm ${shellQuote(path)}`),
-		`  rm -rf ${shellQuote(BACKUP_DIR)}`,
+		...result.created.map((path) => `  ${prefix}rm -- ${shellQuote(path)}`),
+		`  ${prefix}rm -rf -- ${shellQuote(BACKUP_DIR)}`,
 	];
 }
 

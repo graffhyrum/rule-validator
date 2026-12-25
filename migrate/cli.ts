@@ -76,6 +76,7 @@ export async function main(argv: readonly string[]) {
 		plan,
 		result: args.dryRun ? undefined : await applyPlan(root, plan),
 		dryRun: args.dryRun,
+		root,
 	};
 
 	process.stdout.write(args.json ? formatJson(report) : formatText(report));

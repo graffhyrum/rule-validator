@@ -20,4 +20,8 @@ describe("manifestPath", () => {
 	it("keeps paths outside the root verbatim", () => {
 		expect(manifestPath(root, "../outside.ts")).toBe("../outside.ts");
 	});
+
+	it("keeps in-root names beginning with two dots relative", () => {
+		expect(manifestPath(root, "/repo/..fixtures/a.ts")).toBe("..fixtures/a.ts");
+	});
 });

@@ -1,4 +1,5 @@
 import { PACK_JSON, PACK_TS_SPECIFIER, RULE_VALIDATOR_CONFIG } from "../plan/pack.ts";
+import { objectShape, withoutComments } from "./structure.ts";
 
 export type PatchResult =
 	| { readonly ok: true; readonly after: string; readonly changed: boolean }
@@ -11,6 +12,10 @@ export function patchJson(text: string, target: string) {
 
 	if (parsed === null) return { ok: false };
 
+	const shape = objectShape(text, "root");
+
+	if (shape === undefined) return { ok: false };
+
 	const current = parsed.extends;
 	let already = false;
 
@@ -19,53 +24,61 @@ export function patchJson(text: string, target: string) {
 
 	if (already) return { ok: true, after: text, changed: false };
 
-	const match = /"extends"\s*:\s*(\[[^\]]*\]|"(?:[^"\\]|\\.)*")/.exec(text);
+	if (typeof shape.property !== "object") return insertExtends(text, shape.brace, target);
 
-	if (match === null || match[1] === undefined) return insertExtends(text, target);
-
-	const value = match[1];
-	const start = match.index + match[0].lastIndexOf(value);
-	const end = start + value.length;
+	const value = shape.property.value;
 
 	const replacement = value.startsWith("[")
 		? extendArray(value, target)
 		: `[${value}, ${JSON.stringify(target)}]`;
 
-	return { ok: true, after: text.slice(0, start) + replacement + text.slice(end), changed: true };
+	return {
+		ok: true,
+		after: text.slice(0, shape.property.start) + replacement + text.slice(shape.property.end),
+		changed: true,
+	};
 }
 
 export function patchTs(text: string) {
+	const clean = withoutComments(text);
+
+	const hasImport = new RegExp(
+		`\\bimport\\s+(?:type\\s+)?\\{[^}]*\\b${RULE_VALIDATOR_CONFIG}\\b[^}]*\\}\\s*from\\s*["'][^"']*["']`,
+	).test(clean);
+
 	const importLine = `import { ${RULE_VALIDATOR_CONFIG} } from "${PACK_TS_SPECIFIER}";\n`;
-	let after = text.includes(importLine) ? text : importLine + text;
-	const defineAt = after.indexOf("defineConfig(");
+	let after = hasImport ? text : importLine + text;
 
-	if (defineAt === -1) return { ok: false };
+	const shape = objectShape(after, "defineConfig");
 
-	const brace = after.indexOf("{", defineAt);
+	if (shape === undefined || typeof shape.property === "string") return { ok: false };
 
-	if (brace === -1) return { ok: false };
-
-	const object = after.slice(brace);
-	const match = /\bextends\s*:\s*\[([^\]]*)\]/.exec(object);
-
-	if (match === null) {
-		const rest = object.slice(1);
+	if (shape.property === undefined) {
+		const rest = after.slice(shape.brace + 1);
 
 		const entry = rest.trimStart().startsWith("}")
 			? `\n\t\textends: [${RULE_VALIDATOR_CONFIG}]\n\t`
 			: `\n\t\textends: [${RULE_VALIDATOR_CONFIG}],`;
 
-		after = after.slice(0, brace + 1) + entry + rest;
-	} else if (!match[1]?.includes(RULE_VALIDATOR_CONFIG)) {
-		const inner = match[1] ?? "";
+		after = after.slice(0, shape.brace + 1) + entry + rest;
+	} else {
+		const value = shape.property.value;
+		let replacement: string | undefined;
 
-		const next =
-			inner.trim().length === 0 ? RULE_VALIDATOR_CONFIG : `${RULE_VALIDATOR_CONFIG},${inner}`;
+		if (value.startsWith("[")) {
+			const inner = value.slice(1, -1);
 
-		const at = brace + match.index;
-		const full = `${match[0].slice(0, match[0].indexOf("["))}[${next}]`;
+			if (!new RegExp(`\\b${RULE_VALIDATOR_CONFIG}\\b`).test(withoutComments(inner)))
+				replacement =
+					inner.trim().length === 0
+						? `[${RULE_VALIDATOR_CONFIG}]`
+						: `[${RULE_VALIDATOR_CONFIG},${inner}]`;
+		} else if (!new RegExp(`\\b${RULE_VALIDATOR_CONFIG}\\b`).test(value)) {
+			replacement = `[${RULE_VALIDATOR_CONFIG}, ${value}]`;
+		}
 
-		after = after.slice(0, at) + full + after.slice(at + match[0].length);
+		if (replacement !== undefined)
+			after = after.slice(0, shape.property.start) + replacement + after.slice(shape.property.end);
 	}
 
 	return { ok: true, after, changed: after !== text };
@@ -79,11 +92,7 @@ function extendArray(value: string, target: string) {
 		: `[${JSON.stringify(target)},${value.slice(1)}`;
 }
 
-function insertExtends(text: string, target: string) {
-	const brace = text.indexOf("{");
-
-	if (brace === -1) return { ok: false };
-
+function insertExtends(text: string, brace: number, target: string) {
 	const rest = text.slice(brace + 1);
 	const line = `\n\t"extends": [${JSON.stringify(target)}]`;
 	const replacement = rest.trimStart().startsWith("}") ? `${line}\n` : `${line},`;
@@ -93,14 +102,7 @@ function insertExtends(text: string, target: string) {
 
 function parseJsonc(text: string) {
 	try {
-		const clean = text
-			.replace(
-				/("(?:[^"\\]|\\.)*")|(\/\/.*|\/\*[\s\S]*?\*\/)/g,
-				(all, quoted: string | undefined) => quoted ?? "",
-			)
-			.replace(/,\s*([}\]])/g, "$1");
-
-		const value: unknown = JSON.parse(clean);
+		const value: unknown = JSON.parse(withoutComments(text).replace(/,\s*([}\]])/g, "$1"));
 
 		if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
 
