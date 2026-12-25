@@ -101,6 +101,21 @@ const TIGHTER_PARENT_TYPES: ReadonlySet<string> = new Set([
 	"TSNonNullExpression",
 ]);
 const PROMISE_COMBINATORS: ReadonlySet<string> = new Set(["all", "allSettled", "any", "race"]);
+const ARRAY_CALLBACK_METHODS: ReadonlySet<string> = new Set([
+	"every",
+	"filter",
+	"find",
+	"findIndex",
+	"findLast",
+	"findLastIndex",
+	"flatMap",
+	"forEach",
+	"map",
+	"reduce",
+	"reduceRight",
+	"some",
+	"from",
+]);
 
 export function nearestFunction(
 	ancestors: readonly unknown[],
@@ -183,6 +198,7 @@ export function syncContractSkip(program: ProgramNode): (ancestors: readonly unk
 	const names = new Set<string>();
 	walk(program, (node) => {
 		if (!isNode<CallExpressionNode>(node, "CallExpression")) return;
+		if (isArrayCallbackCall(node)) return;
 		for (const arg of node.arguments) collectContractArg(arg, names);
 	});
 	return (ancestors) => isSyncContractCall(ancestors, names);
@@ -201,10 +217,6 @@ function isSyncContractCall(
 }
 
 function collectContractArg(arg: AstNode, names: Set<string>): void {
-	if (isNode(arg, "Identifier") && "name" in arg && typeof arg.name === "string") {
-		names.add(arg.name);
-		return;
-	}
 	if (!SKIP_FUNCTION_TYPES.has(arg.type)) return;
 	walk(arg, (node) => {
 		if (!isNode<CallExpressionNode>(node, "CallExpression")) return;
@@ -222,7 +234,14 @@ function isAsyncFunction(fn: AstNode): boolean {
 function isCallbackArgument(fn: AstNode, parent: AstNode | undefined): boolean {
 	if (parent?.type !== "CallExpression") return false;
 	if (fn.type !== "ArrowFunctionExpression" && fn.type !== "FunctionExpression") return false;
+	if (isArrayCallbackCall(parent)) return false;
 	return !("callee" in parent && parent.callee === fn);
+}
+
+function isArrayCallbackCall(node: AstNode): boolean {
+	if (!isNode<CallExpressionNode>(node, "CallExpression")) return false;
+	const method = propertyName(node.callee);
+	return method !== undefined && ARRAY_CALLBACK_METHODS.has(method);
 }
 
 function hasExportAncestor(ancestors: readonly unknown[]): boolean {

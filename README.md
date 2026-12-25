@@ -111,9 +111,9 @@ sync `node:fs` callers must `await` them.
 The rule skips a file whose shebang names `node` or `deno`, and a file whose
 nearest `tsconfig.json` sets `compilerOptions.types` without `bun`. It also
 skips a call inside a sync function that cannot become `async` without changing
-a caller contract: a callback argument, a function invoked from such a
-callback, an exported function, or a method on a typed port or `implements`
-class.
+a caller contract: a callback argument other than an array method such as
+`map` or `forEach`, a function invoked from such a callback, an exported
+function, or a method on a typed port or `implements` class.
 
 | Symbol          | Bun replacement                                                                         | Static guard (skip when)                               |
 | --------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |
