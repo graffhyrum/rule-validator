@@ -127,6 +127,13 @@ const guardCases = [
 			"readFileSync(\"path\", \"base64\");",
 			"readFileSync(\"path\", { encoding: \"hex\" });",
 			"readFileSync(\"path\", { flag: \"r+\" });",
+			"readFileSync(\"path\", encoding);",
+			"readFile(\"path\", encoding);",
+			"readFileSync(\"path\", { encoding });",
+			"readFileSync(\"path\", { ...options });",
+			"readFileSync(\"path\", options);",
+			"readFileSync(\"path\", cond ? \"utf8\" : encoding);",
+			"readFile(...args);",
 		],
 	},
 	{
@@ -137,6 +144,14 @@ const guardCases = [
 			"writeFile(\"path\", \"data\", { flag: \"wx\" });",
 			"writeFile(\"path\", \"data\", { mode: 0o755 });",
 			"writeFile(\"path\", \"data\", { encoding: \"latin1\" });",
+			"writeFile(\"path\", \"data\", options);",
+			"writeFileSync(\"path\", \"data\", options);",
+			"writeFile(\"path\", \"data\", { flag });",
+			"writeFile(\"path\", \"data\", { encoding });",
+			"writeFile(\"path\", \"data\", { ...options });",
+			"writeFile(\"path\", \"data\", cond ? { flag: \"w\" } : options);",
+			"writeFile(\"path\", \"data\", { flag: \"wx\" } as const);",
+			"writeFile(\"path\", \"data\", cb);",
 		],
 	},
 	{
@@ -168,6 +183,65 @@ for (const group of guardCases) {
 	});
 }
 
+tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
+	valid: [
+		`import { writeFile } from "node:fs/promises";
+export const nodeLockPort = {
+	writeFile: (path: string, contents: string, options?: { readonly flag: "wx" }) =>
+		writeFile(path, contents, options),
+};`,
+		`import { writeFile } from "node:fs";
+type Opts = { readonly flag: "wx" };
+declare const options: Opts;
+writeFile("path", "data", options);`,
+		`import { writeFile } from "node:fs";
+import type { WriteFileOptions } from "node:fs";
+declare const options: WriteFileOptions;
+writeFile("path", "data", options);`,
+	],
+	invalid: [],
+});
+
+tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
+	valid: [],
+	invalid: [
+		{
+			code: `import { writeFile, writeFileSync } from "node:fs";
+declare const cb: () => void;
+writeFile("path", "data", cb);
+writeFileSync("path", "data", cb);`,
+			errors: 2,
+		},
+		{
+			code: `import { writeFile } from "node:fs";
+const cb = () => {};
+writeFile("path", "data", cb);`,
+			errors: 1,
+		},
+		{
+			code: `import { writeFile } from "node:fs";
+function cb() {}
+writeFile("path", "data", cb);`,
+			errors: 1,
+		},
+		{
+			code: `import { writeFile, writeFileSync } from "node:fs";
+type Cb = () => void;
+declare const cb: Cb;
+writeFile("path", "data", cb);
+writeFileSync("path", "data", cb);`,
+			errors: 2,
+		},
+		{
+			code: `import { writeFile, writeFileSync } from "node:fs";
+declare const cb: NodeJS.NoParamCallback;
+writeFile("path", "data", cb);
+writeFileSync("path", "data", cb);`,
+			errors: 2,
+		},
+	],
+});
+
 const FIX_CASES = (await Bun.file(new URL("./fixtures/fs-fix-cases.json", import.meta.url)).json()) as readonly {
 	readonly code: string;
 	readonly output: string | null;
@@ -183,6 +257,7 @@ for (const fixCase of FIX_CASES) {
 
 const NODE_TYPES_FILE = new URL("./fixtures/node-types/run.ts", import.meta.url).pathname;
 const BUN_TYPES_FILE = new URL("./fixtures/bun-types/load.ts", import.meta.url).pathname;
+const FS_FILE_HELPER = new URL("./rules/fs-file.ts", import.meta.url).pathname;
 
 tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
 	valid: [
@@ -197,6 +272,10 @@ tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
 		'import { readFileSync } from "node:fs";\ndeclare const ctx: { skill: { transform: (fn: (e: unknown) => void) => Promise<void> } };\nfunction addSkills(e: unknown) {\n\treadFileSync("path", "utf8");\n\tvoid e;\n}\nawait ctx.skill.transform((e) => addSkills(e));',
 		'import { readFileSync } from "node:fs";\nexport function readJsonFile(path: string): string {\n\treturn readFileSync(path, "utf8");\n}',
 		'import { readFileSync } from "node:fs";\nconst port: FilesPort = {\n\tread(path: string): string {\n\t\treturn readFileSync(path, "utf8");\n\t},\n};',
+		{
+			code: await Bun.file(FS_FILE_HELPER).text(),
+			filename: FS_FILE_HELPER,
+		},
 	],
 	invalid: [
 		{

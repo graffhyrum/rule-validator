@@ -25,13 +25,8 @@ import {
 	syncContractSkip,
 } from "./ast.ts";
 import { isAstNode, isImportSpecifierNode, isNode, isStringLiteral } from "./guards.ts";
-import {
-	fsMessage,
-	fsReplacement,
-	hasFsTrigger,
-	shouldSkipFsCall,
-	shouldSkipFsFile,
-} from "./fs-triggers.ts";
+import { fsMessage, fsReplacement, hasFsTrigger, shouldSkipFsCall } from "./fs-triggers.ts";
+import { shouldSkipFsFile } from "../rules/fs-file.ts";
 
 export { fsMessage, shouldSkipFsCall };
 
@@ -78,7 +73,14 @@ export function createFsVisitors(context: RuleContext): Visitor {
 			if (!isNode<CallExpressionNode>(node, "CallExpression")) return;
 			if (skipFile) return;
 			const symbol = resolveFsCall(node, bindings);
-			if (!symbol || shouldSkipFsCall(symbol, node)) return;
+			if (
+				!symbol ||
+				shouldSkipFsCall(symbol, {
+					arguments: node.arguments,
+					scope: context.sourceCode.getScope(node),
+				})
+			)
+				return;
 			if (skipContract(context.sourceCode.getAncestors(node))) return;
 			const edits = fsFix(symbol, node, fixState);
 			context.report({
