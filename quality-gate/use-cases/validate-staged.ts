@@ -1,7 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { minimatch } from "minimatch";
+import { runHookCommand, spawn } from "../adapters/process/command.ts";
+import { elapsedMs } from "../adapters/process/time.ts";
 import { appendMetric } from "../adapters/reporting/metrics.ts";
 
 const GENERATED_EXCLUDES = ["benchmark/corpus/**", "benchmark/results/**"] as const;
@@ -16,14 +18,18 @@ type Selection = {
 	readonly files: readonly string[];
 };
 
-type Staged =
+export type StagedSelectionResult =
 	| { readonly kind: "ok"; readonly files: readonly string[] }
 	| { readonly kind: "failed"; readonly code: number };
+
+if (import.meta.main) {
+	process.exit(await main());
+}
 
 export async function main() {
 	const started = Bun.nanoseconds();
 
-	const partial = await partialPaths();
+	const partial = partialPaths(await statusPorcelain());
 
 	if (partial.length > 0) {
 		process.stderr.write(
@@ -58,37 +64,33 @@ export async function main() {
 async function checkFiles(files: readonly string[]) {
 	if (files.length === 0) return { code: 0, failedStep: null };
 
-	const formatFiles = files.filter((file) => FORMATTABLE.test(file));
-	const sourceFiles = files.filter((file) => SOURCE.test(file));
-	const stepdownFiles = files.filter((file) => STEPDOWN.test(file));
+	const checks = decideChecks(files);
 
-	if (formatFiles.length > 0) {
-		const hasTestFile = formatFiles.some((file) => /\.(?:test|spec)\./.test(file));
-
-		const fmtCommand = hasTestFile
+	if (checks.formatFiles().length > 0) {
+		const fmtCommand = checks.hasTestFile()
 			? ["bun", "fmt", "--no-script", "--check"]
-			: ["bun", "fmt", "--no-script", "--check", ...formatFiles];
+			: ["bun", "fmt", "--no-script", "--check", ...checks.formatFiles()];
 
-		const code = await run(fmtCommand);
+		const code = await runHookCommand(fmtCommand);
 
 		if (code !== 0) return { code, failedStep: "fmt" };
 	}
 
-	if (sourceFiles.length > 0) {
-		const code = await run([
+	if (checks.sourceFiles().length > 0) {
+		const code = await runHookCommand([
 			"bun",
 			"lint",
 			"--no-script",
 			"--type-aware",
 			"--config",
 			"lint/.oxlintrc.json",
-			...sourceFiles,
+			...checks.sourceFiles(),
 		]);
 
 		if (code !== 0) return { code, failedStep: "lint" };
 	}
 
-	return checkLists(sourceFiles, stepdownFiles);
+	return checkLists(checks.sourceFiles(), checks.stepdownFiles());
 }
 
 async function checkLists(sourceFiles: readonly string[], stepdownFiles: readonly string[]) {
@@ -100,7 +102,7 @@ async function checkLists(sourceFiles: readonly string[], stepdownFiles: readonl
 		const scanned = sourceFiles.filter(inScope);
 
 		if (scanned.length > 0) {
-			const code = await run([
+			const code = await runHookCommand([
 				"bun",
 				"lint",
 				"--no-script",
@@ -117,7 +119,7 @@ async function checkLists(sourceFiles: readonly string[], stepdownFiles: readonl
 
 			await Bun.write(list, `${stepdownFiles.join("\n")}\n`);
 
-			const code = await run(["stepdown-rule", "analyze", "--files-from", list]);
+			const code = await runHookCommand(["stepdown-rule", "analyze", "--files-from", list]);
 
 			if (code !== 0) return { code, failedStep: "stepdown" };
 		}
@@ -128,8 +130,8 @@ async function checkLists(sourceFiles: readonly string[], stepdownFiles: readonl
 	return { code: 0, failedStep: null };
 }
 
-async function partialPaths() {
-	const proc = Bun.spawn(["git", "status", "--porcelain=v1"], {
+async function statusPorcelain() {
+	const proc = spawn(["git", "status", "--porcelain=v1"], {
 		stdout: "pipe",
 		stderr: "inherit",
 	});
@@ -138,9 +140,63 @@ async function partialPaths() {
 
 	const code = await proc.exited;
 
-	if (code !== 0) return [];
+	if (code !== 0) return "";
 
-	return stdout.split("\n").filter(isPartial).map(porcelainPath);
+	return stdout;
+}
+
+export function partialPaths(porcelainText: string) {
+	return porcelainText.split("\n").filter(isPartial).map(porcelainPath);
+}
+
+async function selectStaged() {
+	const proc = spawn(["file-selector", "--staged", "--format", "json"], {
+		stdout: "pipe",
+		stderr: "inherit",
+		env: undefined,
+	});
+
+	const stdout = await new Response(proc.stdout).text();
+
+	const code = await proc.exited;
+
+	if (code !== 0) return { kind: "failed", code } satisfies StagedSelectionResult;
+
+	const selected = readSelection(stdout);
+
+	if (selected.kind === "failed") {
+		process.stderr.write("file-selector returned an unexpected document\n");
+	}
+
+	return selected;
+}
+
+export function readSelection(stdout: string) {
+	if (stdout.trim() === "") {
+		return { kind: "ok", files: [] } satisfies StagedSelectionResult;
+	}
+
+	const parsed: unknown = JSON.parse(stdout);
+
+	if (!isSelection(parsed)) {
+		return { kind: "failed", code: 2 } satisfies StagedSelectionResult;
+	}
+
+	return { kind: "ok", files: parsed.files } satisfies StagedSelectionResult;
+}
+
+export function decideChecks(files: readonly string[]) {
+	const formatFiles = files.filter((file) => FORMATTABLE.test(file));
+	const sourceFiles = files.filter((file) => SOURCE.test(file));
+	const stepdownFiles = files.filter((file) => STEPDOWN.test(file));
+	const hasTestFile = formatFiles.some((file) => /\.(?:test|spec)\./.test(file));
+
+	return {
+		formatFiles: () => formatFiles,
+		sourceFiles: () => sourceFiles,
+		stepdownFiles: () => stepdownFiles,
+		hasTestFile: () => hasTestFile,
+	};
 }
 
 function isPartial(line: string) {
@@ -149,38 +205,12 @@ function isPartial(line: string) {
 	return dirtyColumn(line[0] ?? " ") && dirtyColumn(line[1] ?? " ");
 }
 
-function dirtyColumn(column: string) {
-	return column !== " " && column !== "?";
-}
-
 function porcelainPath(line: string) {
 	return line.slice(3);
 }
 
-async function selectStaged() {
-	const proc = Bun.spawn(["file-selector", "--staged", "--format", "json"], {
-		stdout: "pipe",
-		stderr: "inherit",
-		env: commandEnv(),
-	});
-
-	const stdout = await new Response(proc.stdout).text();
-
-	const code = await proc.exited;
-
-	if (code !== 0) return { kind: "failed", code } satisfies Staged;
-
-	if (stdout.trim() === "") return { kind: "ok", files: [] } satisfies Staged;
-
-	const parsed: unknown = JSON.parse(stdout);
-
-	if (!isSelection(parsed)) {
-		process.stderr.write("file-selector returned an unexpected document\n");
-
-		return { kind: "failed", code: 2 } satisfies Staged;
-	}
-
-	return { kind: "ok", files: parsed.files } satisfies Staged;
+function dirtyColumn(column: string) {
+	return column !== " " && column !== "?";
 }
 
 function isSelection(value: unknown): value is Selection {
@@ -207,36 +237,15 @@ async function record(input: {
 	await appendMetric({
 		timestamp: new Date().toISOString(),
 		hook: "pre-commit",
-		durationMs: Math.round((Bun.nanoseconds() - input.started) / 1_000_000),
+		durationMs: Math.round(elapsedMs(input.started)),
 		fileCount: input.fileCount,
 		exitCode: input.exitCode,
 		failedStep: input.failedStep,
 	});
 }
 
-async function run(argv: readonly string[]) {
-	const proc = Bun.spawn([...argv], {
-		stdout: "inherit",
-		stderr: "inherit",
-		stdin: "inherit",
-		env: commandEnv(),
-	});
-
-	return proc.exited;
-}
-
-function commandEnv() {
-	const bin = join(process.cwd(), "node_modules", ".bin");
-
-	return { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` };
-}
-
 function inScope(file: string) {
 	const posix = file.replaceAll("\\", "/");
 
 	return !GENERATED_EXCLUDES.some((pattern) => minimatch(posix, pattern, { dot: true }));
-}
-
-if (import.meta.main) {
-	process.exit(await main());
 }

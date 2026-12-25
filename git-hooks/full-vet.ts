@@ -1,15 +1,11 @@
+import { runHookCommand } from "../quality-gate/adapters/process/command.ts";
+import { elapsedMs } from "../quality-gate/adapters/process/time.ts";
 import { appendMetric } from "../quality-gate/adapters/reporting/metrics.ts";
 
 export async function runFullVet(hook: "pre-push" | "pre-merge-commit") {
 	const started = Bun.nanoseconds();
 
-	const proc = Bun.spawn(["bun", "run", "vet"], {
-		stdout: "inherit",
-		stderr: "inherit",
-		stdin: "inherit",
-	});
-
-	const exitCode = await proc.exited;
+	const exitCode = await runHookCommand(["bun", "run", "vet"]);
 
 	await appendMetric({
 		timestamp: new Date().toISOString(),
@@ -19,8 +15,4 @@ export async function runFullVet(hook: "pre-push" | "pre-merge-commit") {
 	});
 
 	return exitCode;
-}
-
-function elapsedMs(started: number) {
-	return Math.round((Bun.nanoseconds() - started) / 1_000_000);
 }

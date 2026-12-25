@@ -1,9 +1,27 @@
+import { FS_TABLE_TEMPLATE } from "./corpus-templates/fs-table.ts";
+
 interface Template {
 	readonly id: string;
 	readonly body: (tag: string) => string[];
 }
 
+const FS_FIXTURES = (await Bun.file(
+	new URL("./corpus-templates/fs-fixtures.json", import.meta.url),
+).json()) as Record<string, readonly string[]>;
+
+function fromFixture(id: string) {
+	const lines = FS_FIXTURES[id];
+
+	if (!lines) throw new Error(`missing corpus fixture ${id}`);
+
+	return {
+		id,
+		body: (tag: string) => lines.map((line) => line.replaceAll("__TAG__", tag)),
+	} satisfies Template;
+}
+
 const TEMPLATES: readonly Template[] = [
+	FS_TABLE_TEMPLATE,
 	{
 		id: "clean",
 		body: (tag) => [
@@ -141,39 +159,9 @@ const TEMPLATES: readonly Template[] = [
 			'const app = new Elysia().get("/", () => ({ ok: true }));',
 		],
 	},
-	{
-		id: "fs-aliases",
-		body: (tag) => [
-			'import { readFileSync as rf } from "node:fs";',
-			'import * as fs from "fs";',
-			'import { promises as fsp } from "fs";',
-			'const { readFileSync } = require("fs");',
-			"",
-			`const unit = "${tag}";`,
-			'const aliased = rf("p");',
-			'const namespaced = fs.readFileSync("p");',
-			'const promised = fsp.readFile("p");',
-			'const destructured = readFileSync("p");',
-		],
-	},
-	{
-		id: "fs-default",
-		body: (tag) => [
-			'import fs from "node:fs";',
-			"",
-			`const unit = "${tag}";`,
-			'const imported = fs.readFileSync("p");',
-		],
-	},
-	{
-		id: "fs-import-equals",
-		body: (tag) => [
-			'import fs = require("fs");',
-			"",
-			`const unit = "${tag}";`,
-			'const imported = fs.readFileSync("p");',
-		],
-	},
+	fromFixture("fs-aliases"),
+	fromFixture("fs-default"),
+	fromFixture("fs-import-equals"),
 	{
 		id: "arktype",
 		body: (tag) => [

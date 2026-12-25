@@ -3,7 +3,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { applyPlan } from "../apply/apply.ts";
 import { parseArgs } from "../cli.ts";
-import { BACKUP_DIR, HOOK_PATH, WRAPPER_PATH } from "../plan/constants.ts";
+import { BACKUP_DIR, HOOK_PATH, WRAPPER_PATH } from "../plan/paths.ts";
 import { buildPlan } from "../plan/build.ts";
 import type { Action, Plan } from "../plan/types.ts";
 import { formatJson, formatText } from "../report/format.ts";
@@ -14,12 +14,9 @@ import {
 	EXPECTED_VALIDATE,
 	EXPECTED_WRAPPER_COMMAND,
 	FIXTURE_FILES,
-	JSONC_EXTENDS,
-	JSON_EXTENDS,
-	TS_EXTENDS,
-	TS_IMPORT,
 	writeConfig,
 } from "./migrate.fixture.ts";
+import { JSONC_EXTENDS, JSON_EXTENDS, TS_EXTENDS, TS_IMPORT } from "./migrate.expectations.ts";
 
 describe("rule-validator migrate", () => {
 	let root: string;

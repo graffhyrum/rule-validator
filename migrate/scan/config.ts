@@ -11,22 +11,36 @@ const CANDIDATES = [
 	{ path: "oxlint.config.ts", form: "ts" },
 ] as const;
 
-export async function detectConfig(root: string): Promise<DetectedConfig> {
+export async function detectConfig(root: string) {
 	const present: { readonly path: string; readonly form: "json" | "jsonc" | "ts" }[] = [];
+
 	for (const candidate of CANDIDATES) {
 		if (await exists(root, candidate.path)) present.push(candidate);
 	}
-	if (present.length === 0) return { form: "none" };
-	if (present.length > 1) return { form: "ambiguous", paths: present.map((entry) => entry.path) };
+
+	if (present.length === 0) return { form: "none" } satisfies DetectedConfig;
+
+	if (present.length > 1)
+		return {
+			form: "ambiguous",
+			paths: present.map((entry) => entry.path),
+		} satisfies DetectedConfig;
+
 	const found = present[0];
-	if (found === undefined) return { form: "none" };
-	return { form: found.form, path: found.path, text: await read(root, found.path) };
+
+	if (found === undefined) return { form: "none" } satisfies DetectedConfig;
+
+	return {
+		form: found.form,
+		path: found.path,
+		text: await read(root, found.path),
+	} satisfies DetectedConfig;
 }
 
-async function exists(root: string, path: string): Promise<boolean> {
+async function exists(root: string, path: string) {
 	return Bun.file(resolve(root, path)).exists();
 }
 
-async function read(root: string, path: string): Promise<string> {
+async function read(root: string, path: string) {
 	return Bun.file(resolve(root, path)).text();
 }

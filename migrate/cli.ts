@@ -21,50 +21,65 @@ export type CliArgs = {
 	readonly error: string | null;
 };
 
-export function parseArgs(argv: readonly string[]): CliArgs {
+export function parseArgs(argv: readonly string[]) {
 	const args = argv[0] === "migrate" ? argv.slice(1) : argv;
 	let dryRun = false;
 	let json = false;
 	let help = false;
 	let root = ".";
 	let error: string | null = null;
+
 	for (let index = 0; index < args.length; index += 1) {
 		const arg = args[index];
+
 		if (arg === undefined) break;
+
 		if (arg === "--help" || arg === "-h") help = true;
 		else if (arg === "--dry-run") dryRun = true;
 		else if (arg === "--format=json") json = true;
 		else if (arg === "--format=text") json = false;
 		else if (arg === "--format") {
 			const value = args[index + 1];
+
 			if (value === "json") json = true;
 			else if (value === "text") json = false;
 			else error = `--format expects json or text, got ${value ?? "nothing"}`;
+
 			index += 1;
 		} else if (arg.startsWith("-")) error = `unknown argument: ${arg}`;
 		else root = arg;
 	}
+
 	return { dryRun, json, help, root, error };
 }
 
-export async function main(argv: readonly string[]): Promise<number> {
+export async function main(argv: readonly string[]) {
 	const args = parseArgs(argv);
+
 	if (args.help) {
 		process.stdout.write(MIGRATE_USAGE);
+
 		return 0;
 	}
+
 	if (args.error !== null) {
 		process.stderr.write(`${args.error}\n${MIGRATE_USAGE}`);
+
 		return 2;
 	}
+
 	const root = resolve(args.root);
+
 	const plan = await buildPlan(root);
+
 	const report: Report = {
 		plan,
 		result: args.dryRun ? undefined : await applyPlan(root, plan),
 		dryRun: args.dryRun,
 	};
+
 	process.stdout.write(args.json ? formatJson(report) : formatText(report));
+
 	return 0;
 }
 

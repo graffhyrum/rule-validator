@@ -5,15 +5,14 @@ editing, at commit, and in the quality gate.
 
 ## Use it in a project
 
-Add the rule pack to a repository that uses Bun or oxlint.
+Add the rule pack to a repository that uses Bun.
 
 ```bash
 bun add -d @graffhyrum/rule-validator oxlint
 ```
 
-Your own config extends the pack instead of pointing `bun lint` at it with
-`--config`. Pick the form that matches the config file your project already
-uses.
+Then extend the pack from your own oxlint config. Pick the form that matches
+the config file you already use.
 
 `.oxlintrc.json`
 
@@ -27,7 +26,7 @@ uses.
 
 ```jsonc
 {
-	// The pack ships a commented JSONC form too.
+	// The pack ships a commented JSONC config too.
 	"extends": ["./node_modules/@graffhyrum/rule-validator/lint/jsonc/.oxlintrc.jsonc"],
 }
 ```
@@ -41,18 +40,17 @@ import { ruleValidatorConfig } from "@graffhyrum/rule-validator/lint/config.mjs"
 export default defineConfig({ extends: [ruleValidatorConfig] });
 ```
 
-The JSONC and TypeScript pack targets ship in the config-forms work (PR #26)
-and are not on the main branch yet. The JSON target is available now.
-
 If you already have a config, add the `extends` entry or the import to it
 instead of replacing the file. Keep your own rules and native categories as
-they are. Rules you set locally override the pack, which does not disable any
-oxlint category. Run `bun lint` or `oxlint` the way you already do; your config
-loads the pack automatically.
+they are. Rules you set in your own config override the pack, which does not
+disable any oxlint category.
+
+Run `bun lint --no-script` directly, or set your `lint` script to
+`bun lint --no-script`. Bun is required to load the pack's TypeScript plugin.
 
 The pack enables `typescript/no-non-null-assertion` and eleven `rv/*` rules.
-Every finding is an error. The `rv/*` rules inspect syntax and bindings, so
-they do not call the type checker.
+Every finding is an error. The `rv/*` rules inspect syntax and bindings, so they
+do not call the type checker.
 
 ## Migrate from v1
 
@@ -70,8 +68,8 @@ hooks, and prints the exact `cp` and `rm` commands that undo it. A second run
 is a no-op. `--format json` emits the same plan and result as machine-readable
 output. Running the local script works too: `bun run migrate [options] [root]`.
 
-The migration detects one consumer config at the root — `.oxlintrc.json`,
-`.oxlintrc.jsonc`, or `oxlint.config.ts` — and adds the matching pack to its
+The migration detects one consumer config at the root (`.oxlintrc.json`,
+`.oxlintrc.jsonc`, or `oxlint.config.ts`) and adds the matching pack to its
 `extends`. It creates a `.oxlintrc.json` when none exists, and flags the
 situation without guessing when more than one config is present. It adds the
 `ruleValidatorConfig` import and extends entry for a TypeScript config.
@@ -79,7 +77,7 @@ situation without guessing when more than one config is present. It adds the
 The new gate command uses `bun lint --no-script --deny-warnings` with explicit
 `--files` paths, including test files that ordinary discovery would miss. A
 `--files-from` list becomes a small `scripts/rule-validator-gate.ts` wrapper so
-the list still drives the gate; neither command passes `--config`, because your
+the list still drives the gate. Neither command passes `--config`, because your
 config supplies the pack. `rule-validator.config.json` and baseline files move
 into the backup rather than being converted silently. Usages that have no v2
 equivalent, such as `--report json`, `doctor`, and baselines used for debt, are
@@ -101,6 +99,66 @@ listed under `Flags` for a human to resolve.
 | `no-non-null-assertion`     | Postfix `!`                                                                    |
 | `prefer-bun-file-io`        | Replaceable `node:fs` calls with no Bun-incompatible flags                     |
 | `type-predicate-name`       | Guards not named `is*` or `has*`, assertions not named with those or `assert*` |
+
+## `prefer-bun-file-io` trigger table
+
+`lint/helpers/fs-triggers.ts` owns the single trigger table used by the rule, its
+diagnostics, its auto-fixes, and the tests below. A call fires only when a
+differential probe against the pinned Bun runtime measured a behavior-preserving
+replacement for its argument shape. All Bun replacements are asynchronous, so
+sync `node:fs` callers must `await` them.
+
+| Symbol          | Bun replacement                                                                         | Static guard (skip when)                               |
+| --------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `readFile`      | `Bun.file(path).text()` for UTF-8, else `Bun.file(path).bytes()`                        | encoding other than `utf8`/`utf-8`, or a `flag` option |
+| `readFileSync`  | `Bun.file(path).text()` for UTF-8, else `Bun.file(path).bytes()`                        | encoding other than `utf8`/`utf-8`, or a `flag` option |
+| `writeFile`     | `Bun.write(path, data, { createPath: false })`                                          | `flag` other than `w`, `mode`, or non-UTF-8 `encoding` |
+| `writeFileSync` | `Bun.write(path, data, { createPath: false })`                                          | `flag` other than `w`, `mode`, or non-UTF-8 `encoding` |
+| `existsSync`    | `Bun.file(path).stat()` with `ENOENT -> false` (`Bun.file(path).exists()` is file-only) | none                                                   |
+| `unlink`        | `Bun.file(path).delete()`                                                               | none                                                   |
+| `unlinkSync`    | `Bun.file(path).delete()`                                                               | none                                                   |
+| `copyFile`      | `Bun.write(dest, Bun.file(src))`                                                        | more than 2 arguments (copy flags)                     |
+| `copyFileSync`  | `Bun.write(dest, Bun.file(src))`                                                        | more than 2 arguments (copy flags)                     |
+| `stat`          | `Bun.file(path).stat()`                                                                 | none                                                   |
+| `statSync`      | `Bun.file(path).stat()`                                                                 | none                                                   |
+
+`{ createPath: false }` keeps Node's `ENOENT` when the parent directory is
+missing; `Bun.write` creates parent directories by default. `Bun.write`'s
+`mode` option applies when the input is a `BunFile`, not a string, which is why
+`mode` options on `writeFile` are skipped. `Bun.file(path).exists()` returns
+`false` for directories and symlinks to directories, so `existsSync` advice
+uses `stat()` with an `ENOENT` guard.
+
+Bun's own docs say to use `node:fs` for directories (`Bun's implementation of
+node:fs is fast`), so directory APIs are not triggers. Probes against
+`Bun.Glob`, `lstatSync`, `rm`, and `realpathSync` found behavior differences:
+`Bun.Glob` omits dotfiles by default, `Bun.file().stat()` follows symlinks,
+`Bun.file().delete()` reports `EISDIR` where `rm` reports `ERR_FS_EISDIR`, and
+`stat()` cannot substitute for `realpath()`.
+
+### Auto-fixes
+
+`bun lint --fix` rewrites calls that have a single-expression Bun replacement
+and whose arguments carry no callback, spread, or unrecognized option key:
+
+- Already-awaited calls (`await readFile(path, "utf8")`) become the Bun
+  expression in place.
+- Calls inside an `async` function gain an `await` (parenthesized when the
+  result is immediately accessed, e.g. `(await Bun.file(path).stat()).size`).
+- Calls in a non-async enclosing function convert that function to `async`,
+  insert `await` on the Bun replacement, and wrap an explicit return type in
+  `Promise<T>` (e.g. `function load(): string` becomes
+  `async function load(): Promise<string>`). Multiple fixed calls in one
+  function insert `async ` and wrap the return type once.
+
+No fix is emitted for `existsSync` (its `ENOENT -> false` guard needs
+surrounding code), callback-style `node:fs` calls, `Promise.all` combinators
+(inserting `await` would serialize them), optional chains, top-level calls with
+no enclosing function, generators, class constructors/getters/setters, functions
+with type-predicate return types, or callback functions passed to another call
+(converting them would change what their caller receives). Existing
+`Promise<T>`/`PromiseLike<T>` return annotations are left unchanged. Existing
+`node:fs` imports are left in place when their last call is fixed.
 
 ## Edit hook
 
@@ -151,4 +209,6 @@ rule. `benchmark/generate-corpus.ts` writes a deterministic dirty corpus, and
 
 The package no longer ships the old gate CLI, baselines, a `doctor` command, or
 the two JSON report formats. `rule-validator-migrate` is the only CLI it ships.
-Consumers handle their own baseline policy after migrating.
+Consumers that called `rule-validator --files-from` must extend the pack from
+their own oxlint config as shown above, run `bun lint --no-script <files>`, and
+handle their own baseline policy.

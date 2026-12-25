@@ -1,20 +1,22 @@
 import { EXIT_CODES } from "../../policy/exit-status.ts";
 import type { ConcurrentStep, ExclusiveStep, GateOutcome, GateStep } from "../../policy/plan.ts";
-import { readConcurrentStep } from "../../policy/plan-view.ts";
+import { readGateStep } from "../../policy/plan-view.ts";
 import type {
 	FailedStep,
 	StepOutcome,
 	StepReport,
 	StepResult,
 } from "../../policy/step/step-result.ts";
-import { readStepOutcomeU0, readStepOutcomeU1 } from "../../policy/step/step-result-view.ts";
+import { readStepOutcome } from "../../policy/step/step-result-view.ts";
+import { nsToMs } from "../process/time.ts";
 
 export async function runSingleStep(step: GateStep, signal: AbortSignal, nowNs: () => number) {
 	const startNs = nowNs();
+	const gateStep = readGateStep(step);
 	let outcome: StepOutcome;
 
 	try {
-		outcome = await readConcurrentStep(step)[4](signal);
+		outcome = await gateStep.run(signal);
 	} catch (err) {
 		outcome = {
 			kind: "failed",
@@ -26,32 +28,32 @@ export async function runSingleStep(step: GateStep, signal: AbortSignal, nowNs: 
 
 	const durationMs = nsToMs(nowNs() - startNs);
 
-	const kind = readStepOutcomeU0(outcome)[0];
+	const kind = readStepOutcome(outcome).kind;
 
 	switch (kind) {
 		case "passed":
 			return {
-				id: readConcurrentStep(step)[1],
-				label: readConcurrentStep(step)[2],
+				id: gateStep.id,
+				label: gateStep.label,
 				status: "passed",
 				durationMs,
 			} satisfies StepResult;
 		case "cancelled":
 			return {
-				id: readConcurrentStep(step)[1],
-				label: readConcurrentStep(step)[2],
+				id: gateStep.id,
+				label: gateStep.label,
 				status: "cancelled",
 				durationMs,
 			} satisfies StepResult;
 		case "failed":
 			return {
-				id: readConcurrentStep(step)[1],
-				label: readConcurrentStep(step)[2],
+				id: gateStep.id,
+				label: gateStep.label,
 				status: "failed",
 				durationMs,
-				exitCode: readStepOutcomeU1(outcome)[0],
-				stdout: readStepOutcomeU1(outcome)[1],
-				stderr: readStepOutcomeU1(outcome)[2],
+				exitCode: readStepOutcome(outcome).exitCode,
+				stdout: readStepOutcome(outcome).stdout,
+				stderr: readStepOutcome(outcome).stderr,
 			} satisfies StepResult;
 		default: {
 			const missed: never = kind;
@@ -68,7 +70,7 @@ export function collectOrderedReports(
 	const reports: StepReport[] = [];
 
 	for (const step of steps) {
-		const report = reportsById.get(readConcurrentStep(step)[1]);
+		const report = reportsById.get(readGateStep(step).id);
 
 		if (report !== undefined) reports.push(report);
 	}
@@ -99,7 +101,7 @@ export function buildGateOutcome(input: {
 		return {
 			ok: false,
 			reason: "step-failed",
-			exitCode: readStepOutcomeU1(firstFailure)[0],
+			exitCode: readStepOutcome(firstFailure).exitCode,
 			totalDurationMs: input.totalDurationMs,
 			steps: input.steps,
 			failures: [firstFailure, ...restFailures],
@@ -117,15 +119,11 @@ export function buildGateOutcome(input: {
 export function isConcurrentStep<TConcurrentId extends string, TExclusiveId extends string>(
 	step: GateStep<TConcurrentId, TExclusiveId>,
 ): step is ConcurrentStep<TConcurrentId> {
-	return readConcurrentStep(step)[0] === "concurrent";
+	return readGateStep(step).kind === "concurrent";
 }
 
 export function isExclusiveStep<TConcurrentId extends string, TExclusiveId extends string>(
 	step: GateStep<TConcurrentId, TExclusiveId>,
 ): step is ExclusiveStep<TExclusiveId> {
-	return readConcurrentStep(step)[0] === "exclusive";
-}
-
-export function nsToMs(ns: number) {
-	return ns <= 0 ? 0 : ns / 1_000_000;
+	return readGateStep(step).kind === "exclusive";
 }

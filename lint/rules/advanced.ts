@@ -1,22 +1,13 @@
 import type {
-	CallExpressionNode,
+	AstNode,
 	IdentifierNode,
-	LiteralNode,
-	ProgramNode,
 	RuleContext,
 	RuleMap,
 	TSTypePredicateNode,
 } from "../oxlint-types.d.ts";
-import {
-	createFsBindings,
-	fsMessage,
-	recordFsDeclarator,
-	recordFsImport,
-	resolveFsCall,
-	shouldSkipFsCall,
-} from "../helpers/fs.ts";
-import { isAstNode, isNode } from "../helpers/guards.ts";
-import { ASSERT_NAME, GUARD_NAME, PREDICATE_OWNERS } from "../helpers/naming.ts";
+import { exportedName } from "../helpers/ast.ts";
+import { createFsVisitors } from "../helpers/fs.ts";
+import { ASSERT_NAME, GUARD_NAME, isAstNode, isNode, PREDICATE_OWNERS } from "../helpers/guards.ts";
 
 export const advancedRules = {
 	"type-predicate-name": {
@@ -30,31 +21,7 @@ export const advancedRules = {
 				TSTypePredicate(node) {
 					if (!isNode<TSTypePredicateNode>(node, "TSTypePredicate")) return;
 					const ancestors = context.sourceCode.getAncestors(node);
-					let name: string | undefined;
-					for (let i = ancestors.length - 1; i >= 0; i -= 1) {
-						const ancestor = ancestors[i];
-						if (!isAstNode(ancestor) || !PREDICATE_OWNERS.has(ancestor.type)) continue;
-						if (
-							"id" in ancestor &&
-							ancestor.id &&
-							isNode<IdentifierNode>(ancestor.id, "Identifier")
-						) {
-							name = ancestor.id.name;
-							break;
-						}
-						if ("key" in ancestor && ancestor.key) {
-							const keyNode = ancestor.key;
-							const key = isNode<IdentifierNode>(keyNode, "Identifier")
-								? keyNode.name
-								: isNode<LiteralNode>(keyNode, "Literal")
-									? keyNode.value
-									: undefined;
-							if (typeof key === "string") {
-								name = key;
-								break;
-							}
-						}
-					}
+					const name = predicateOwnerName(ancestors);
 					if (name === undefined) return;
 					const isAssertion = node.asserts === true;
 					const allowed = isAssertion ? ASSERT_NAME : GUARD_NAME;
@@ -74,25 +41,27 @@ export const advancedRules = {
 		meta: {
 			type: "suggestion",
 			docs: { description: "Prefer Bun.file/Bun.write over fs" },
+			fixable: "code",
 			schema: [],
 		},
-		create(context: RuleContext) {
-			const bindings = createFsBindings();
-			return {
-				Program(node) {
-					if (!isNode<ProgramNode>(node, "Program")) return;
-					for (const stmt of node.body) recordFsImport(bindings, stmt);
-				},
-				VariableDeclarator(node) {
-					recordFsDeclarator(bindings, node);
-				},
-				CallExpression(node) {
-					if (!isNode<CallExpressionNode>(node, "CallExpression")) return;
-					const symbol = resolveFsCall(node, bindings);
-					if (!symbol || shouldSkipFsCall(symbol, node)) return;
-					context.report({ node, message: fsMessage(symbol, node) });
-				},
-			};
-		},
+		create: createFsVisitors,
 	},
 } satisfies RuleMap;
+
+function predicateOwnerName(ancestors: readonly unknown[]): string | undefined {
+	for (let i = ancestors.length - 1; i >= 0; i -= 1) {
+		const ancestor = ancestors[i];
+		if (!isAstNode(ancestor) || !PREDICATE_OWNERS.has(ancestor.type)) continue;
+		const name = ownerName(ancestor);
+		if (name !== undefined) return name;
+	}
+	return undefined;
+}
+
+function ownerName(ancestor: AstNode): string | undefined {
+	if ("id" in ancestor && ancestor.id && isNode<IdentifierNode>(ancestor.id, "Identifier")) {
+		return ancestor.id.name;
+	}
+	if ("key" in ancestor && ancestor.key) return exportedName(ancestor.key);
+	return undefined;
+}

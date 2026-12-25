@@ -16,8 +16,6 @@ type StepResultStatus = StepOutcome["kind"];
 
 type StepTerminalStatus = StepResultStatus | "skipped";
 
-type StepStatus = "pending" | "running" | StepTerminalStatus;
-
 type StepIdentity = {
 	readonly id: string;
 	readonly label: string;
@@ -60,12 +58,4 @@ export function projectStepResult(result: StepResult) {
 			stderr: result.stderr,
 		},
 	};
-}
-
-export function writeStepRowStateField<K extends "status" | "startedAtNs" | "durationMs">(
-	value: object,
-	field: K,
-	next: K extends "status" ? StepStatus : number,
-) {
-	(value as Record<K, unknown>)[field] = next;
 }

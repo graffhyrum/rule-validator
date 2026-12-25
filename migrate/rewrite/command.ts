@@ -1,12 +1,15 @@
-import { V2_COMMAND, WRAPPER_PATH } from "../plan/constants.ts";
+import { V2_COMMAND } from "../plan/pack.ts";
+import { WRAPPER_PATH } from "../plan/paths.ts";
 import { shellQuote } from "../shell-quote.ts";
 import type { Command } from "../scan/usage.ts";
 
 /** Explicit lists become arguments; generated lists become a wrapper invocation. */
-export function replacement(command: Command): string {
+export function replacement(command: Command) {
 	const files = command.files.map(shellQuote);
+
 	if (command.filesFrom !== null)
 		return ["bun", WRAPPER_PATH, shellQuote(command.filesFrom), ...files].join(" ");
+
 	return [V2_COMMAND, ...files].join(" ");
 }
 

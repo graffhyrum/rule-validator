@@ -1,7 +1,7 @@
 {
 	"$schema": "https://json.schemastore.org/package.json",
 	"name": "@graffhyrum/rule-validator",
-	"version": "2.1.0",
+	"version": "2.3.0",
 	"description": "Local oxlint rule pack for agent quality gates",
 	"keywords": [
 		"code-quality",
@@ -40,14 +40,13 @@
 	"scripts": {
 		"validate": "bun lint --no-script --config lint/.oxlintrc.json",
 		"migrate": "bun migrate/cli.ts",
-		"test": "bun test",
+		"test": "AGENT=1 bun test --no-script ",
 		"test:coverage": "bun quality-gate/checks/coverage-threshold.ts",
 		"typecheck": "bun check",
 		"fmt": "bun fmt --no-script",
 		"fmt:check": "bun fmt --no-script --check",
 		"lint": "bun lint --type-aware --no-script",
 		"lint:fix": "bun lint --fix --type-aware --no-script",
-		"rules": "bun run validate",
 		"stepdown": "stepdown-rule \"quality-gate/**/*.ts\" \"git-hooks/**/*.ts\"",
 		"crap4ts": "bun quality-gate/checks/crap4ts.ts",
 		"deslop-please-ts": "deslop-please-ts",
@@ -59,22 +58,19 @@
 	},
 	"devDependencies": {
 		"@changesets/cli": "^3.2.0",
-		"@graffhyrum/crap4ts": "^2.2.1",
-		"@graffhyrum/deslop-please-ts": "^0.4.0",
-		"@graffhyrum/file-selector": "^0.2.0",
-		"@graffhyrum/stepdown-rule": "^0.6.0",
-		"@interfere/landmines": "^0.4.0",
-		"@types/bun": "^1.4.5",
+		"@graffhyrum/crap4ts": "^2.2.2",
+		"@graffhyrum/deslop-please-ts": "^1.2.1",
+		"@graffhyrum/file-selector": "^1.0.1",
+		"@graffhyrum/stepdown-rule": "^1.1.1",
+		"@interfere/landmines": "^0.5.0",
+		"@types/bun": "^1.5.0",
 		"@types/node": "^26.6.12",
 		"@typescript/native": "npm:typescript@^7.1.2",
-		"minimatch": "^11.0.18",
-		"oxlint": "1.98.0"
+		"minimatch": "^11.0.22",
+		"oxlint": "1.99.0"
 	},
 	"engines": {
 		"bun": "^1.4.5"
 	},
-	"packageManager": "bun@1.4.5",
-	"patchedDependencies": {
-		"@graffhyrum/deslop-please-ts@0.4.0": "patches/@graffhyrum%2Fdeslop-please-ts@0.4.0.patch"
-	}
+	"packageManager": "bun@1.4.5"
 }

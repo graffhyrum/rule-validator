@@ -1,5 +1,33 @@
 # @graffhyrum/rule-validator
 
+## 2.3.0
+
+### Minor Changes
+
+- 268b6dc: Auto-fix `prefer-bun-file-io` diagnostics for already-awaited calls, calls inside `async` functions, and sync calls in non-async functions by converting the enclosing function to `async`, inserting `await`, and wrapping explicit return types in `Promise<T>`. Callbacks, `existsSync`, optional chains, `Promise.all` combinators, generators, constructors/accessors, type predicates, and top-level calls remain diagnostic-only.
+
+## 2.2.2
+
+### Patch Changes
+
+- Narrow `prefer-bun-file-io` to an executable trigger table validated against the pinned Bun runtime. Guard incompatible read, write, and copy argument shapes, keep `existsSync` with `stat()`-based advice, and add `stat`/`statSync` triggers backed by full `Stats` parity probes.
+
+## 2.2.1
+
+### Patch Changes
+
+- c5c9c40: Deepen `policy/plan-view.ts` accessors for gate outcomes and failures. Consolidate hook command execution through `runHookCommand`, and replace closure-based staged-selection wrappers with the `StagedSelectionResult` union.
+
+## 2.2.0
+
+### Minor Changes
+
+- af21cac: Ship the rule pack as a JSON config, a JSONC config, and a config object for `oxlint.config.ts`. Consumers extend or import the form that matches their config file. No shipped form disables native oxlint categories.
+
+### Patch Changes
+
+- 7f18510: Update Typescript and minimatch
+
 ## 2.1.0
 
 ### Minor Changes

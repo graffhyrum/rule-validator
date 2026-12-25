@@ -45,6 +45,11 @@ export type TemplateElementNode = TemplateLiteralNode["quasis"][number];
 export type TSImportEqualsDeclarationNode = NodeFor<"TSImportEqualsDeclaration">;
 export type TSExternalModuleReferenceNode = NodeFor<"TSExternalModuleReference">;
 
+export interface AstEdit {
+	readonly range: [number, number];
+	readonly text: string;
+}
+
 export type RuleMap = Readonly<Record<string, Rule>>;
 
 export interface Plugin {

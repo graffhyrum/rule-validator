@@ -7,6 +7,8 @@ import {
 	readStreamCaptureResultU0,
 	readStreamCaptureResultU1,
 } from "./stream-capture.ts";
+import { spawn } from "./command.ts";
+import { elapsedMs } from "./time.ts";
 
 export type CaptureOptions = {
 	readonly env?: Readonly<Record<string, string | undefined>>;
@@ -66,11 +68,11 @@ export async function capture(argv: readonly string[], options: CaptureOptions =
 	let proc: ReturnType<typeof Bun.spawn>;
 
 	try {
-		proc = Bun.spawn([...argv], {
+		proc = spawn(argv, {
 			stdout: "pipe",
 			stderr: "pipe",
 			detached: true,
-			env: buildSpawnEnv(options.env),
+			env: options.env,
 		});
 	} catch (err) {
 		return {
@@ -194,43 +196,4 @@ function signalProcessGroup(
 			if (EsrchError(procErr) instanceof type.errors) throw procErr;
 		}
 	}
-}
-
-function buildSpawnEnv(overrides?: Readonly<Record<string, string | undefined>>) {
-	const merged: Record<string, string | undefined> = {
-		...process.env,
-		...overrides,
-	};
-
-	if (overrides?.PATH === undefined) {
-		const localBin = `${process.cwd()}/node_modules/.bin`;
-		const currentPath = merged.PATH ?? "";
-
-		if (!currentPath.split(":").includes(localBin)) {
-			merged.PATH = currentPath.length > 0 ? `${localBin}:${currentPath}` : localBin;
-		}
-	}
-
-	return merged;
-}
-
-function elapsedMs(startNs: number) {
-	return (Bun.nanoseconds() - startNs) / 1_000_000;
-}
-
-export function readCaptureResultU0<T>(value: T) {
-	const view = value as {
-		readonly kind: T extends { kind?: infer V } ? V : never;
-	};
-
-	return [view.kind] as [typeof view.kind];
-}
-
-export function readCaptureResultU1<T>(value: T) {
-	const view = value as {
-		readonly exitCode: T extends { exitCode?: infer V } ? V : never;
-		readonly stdout: T extends { stdout?: infer V } ? V : never;
-	};
-
-	return [view.exitCode, view.stdout] as [typeof view.exitCode, typeof view.stdout];
 }

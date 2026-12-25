@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en" class="dark">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="color-scheme" content="dark" />
+		<title>Architecture review — rule-validator</title>
+		<script src="https://cdn.tailwindcss.com"></script>
+		<script type="module">
+			import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+			mermaid.initialize({ startOnLoad: true, theme: "dark", securityLevel: "loose" });
+		</script>
+		<style>
+			:root {
+				color-scheme: dark;
+			}
+			.seam {
+				stroke-dasharray: 4 4;
+			}
+			.leak {
+				border-left-color: #f87171 !important;
+				color: #fca5a5 !important;
+			}
+			.deep {
+				background: linear-gradient(135deg, #1e293b, #334155);
+				border: 2px solid #34d399;
+				box-shadow:
+					0 12px 30px -8px rgba(0, 0, 0, 0.75),
+					inset 0 1px 0 rgba(52, 211, 153, 0.25);
+			}
+			.diagram {
+				min-height: 320px;
+			}
+			.cross {
+				display: flex;
+				flex-direction: column;
+				justify-content: center;
+				gap: 7px;
+				height: 100%;
+			}
+			.band {
+				border-left: 4px solid #475569;
+				background: #1e293b;
+				padding: 9px 12px;
+				font-size: 11px;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				color: #cbd5e1;
+			}
+			.band-deep {
+				border-left-color: #34d399;
+				background: linear-gradient(135deg, #1e293b, #334155);
+				box-shadow: 0 10px 25px -6px rgba(0, 0, 0, 0.7);
+				padding: 22px 14px;
+				font-size: 13px;
+				letter-spacing: 0.04em;
+				color: #ecfdf5;
+			}
+			.node {
+				border: 1px solid #475569;
+				background: #1e293b;
+				padding: 8px 10px;
+				font-size: 11px;
+				letter-spacing: 0.05em;
+				text-transform: uppercase;
+				color: #cbd5e1;
+				text-align: center;
+			}
+			.node-faded {
+				opacity: 0.35;
+				border-style: dashed;
+			}
+			.faded-label {
+				font-size: 10px;
+				color: #64748b;
+				letter-spacing: 0.05em;
+				text-transform: uppercase;
+			}
+		</style>
+	</head>
+	<body class="bg-slate-950 text-slate-200 font-sans antialiased">
+		<main class="max-w-5xl mx-auto px-6 py-12 space-y-10">
+			<header class="space-y-5 border-b border-slate-800 pb-8">
+				<div class="flex flex-wrap items-end justify-between gap-4">
+					<div>
+						<p class="text-xs uppercase tracking-[.2em] text-emerald-400">
+							Deepening opportunities
+						</p>
+						<h1 class="mt-2 font-serif text-4xl text-slate-100">
+							Architecture review — rule-validator
+						</h1>
+					</div>
+					<div class="text-right text-sm text-slate-400">
+						<p>2026-12-18</p>
+						<p class="font-mono text-xs">@graffhyrum/rule-validator v2.1.0</p>
+					</div>
+				</div>
+				<div class="flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-400">
+					<span class="flex items-center gap-2"
+						><span class="inline-block w-4 h-3 border border-slate-500 bg-slate-800"></span>
+						module</span
+					>
+					<span class="flex items-center gap-2"
+						><span class="inline-block w-5 border-t-2 border-dashed border-slate-500"></span>
+						seam</span
+					>
+					<span class="flex items-center gap-2"
+						><span class="inline-block w-4 h-3 border-l-4 border-red-400 bg-slate-800"></span>
+						leakage</span
+					>
+					<span class="flex items-center gap-2"
+						><span class="inline-block w-4 h-3 border-2 border-emerald-400 bg-slate-700"></span>
+						deep module</span
+					>
+				</div>
+				<p class="text-xs text-slate-500 font-mono">
+					7 candidates · scoped to recent quality-gate/, lint/, benchmark/ churn · no GLOSSARY.md or
+					ADRs in this repo
+				</p>
+			</header>
+
+			<section id="candidates" class="space-y-12">
+				<!-- Candidate 1 -->
+				<article id="candidate-1" class="space-y-5 scroll-mt-6">
+					<div class="flex flex-wrap items-center gap-3">
+						<h2 class="font-serif text-2xl text-slate-100">
+							Collapse the positional-reader zoo into named accessors
+						</h2>
+						<span
+							class="rounded-full border border-emerald-400/40 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-400"
+							>Strong</span
+						>
+						<span class="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-400"
+							>in-process</span
+						>
+					</div>
+					<div
+						class="rounded-lg border border-slate-800 bg-slate-900 p-4 font-mono text-sm leading-6 text-slate-400"
+					>
+						quality-gate/policy/plan-view.ts · event-view.ts · step/step-result-view.ts<br />
+						quality-gate/use-cases/run-gate.ts:260-283 · adapters/process/capture.ts:221-235<br />
+						adapters/process/stream-capture.ts:98-120 · adapters/reporting/format.ts:258-265 ·
+						step/step-result.ts:65-71
+					</div>
+					<div class="grid md:grid-cols-2 gap-4">
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">Before — a domain fact crosses four modules</p>
+							<div class="cross">
+								<div class="band leak">plan.ts — GateOutcome shape</div>
+								<div class="band leak">plan-view.ts — readGateOutcomeU1I1(outcome)[0]</div>
+								<div class="band leak">step-result-view.ts — readStepOutcomeU1(_v)[2]</div>
+								<div class="band leak">test — knows both ordinals</div>
+							</div>
+						</div>
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">After — one seam, named facts</p>
+							<div class="cross">
+								<div class="band-deep deep text-center">
+									asFailure(outcome)<br /><span class="text-xs text-emerald-200/70"
+										>→ { exitCode, failures, planError } | undefined</span
+									>
+								</div>
+								<div class="band text-center">gateEventKind(event) · stepIdentity(result)</div>
+								<div class="band text-center">test asserts outcome.failures[0].stderr</div>
+							</div>
+						</div>
+					</div>
+					<div class="grid md:grid-cols-2 gap-6 text-sm">
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Problem</p>
+							<p>
+								The reader family is a second, shadow interface: names encode union ordinals (<span
+									class="font-mono text-xs"
+									>U0</span
+								>, <span class="font-mono text-xs">U1I1</span>) and callers encode field positions
+								(<span class="font-mono text-xs">[3]</span>,
+								<span class="font-mono text-xs">[1][2]</span>), so one domain fact costs four
+								modules to state.
+							</p>
+						</div>
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Solution</p>
+							<p>
+								One small module of named accessors per concept, or direct union narrowing at the
+								few call sites. Delete the local cast copies in
+								<span class="font-mono text-xs">run-gate.ts</span> and
+								<span class="font-mono text-xs">capture.ts</span>.
+							</p>
+						</div>
+					</div>
+					<ul class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-emerald-300/90">
+						<li>One interface, not twenty readers</li>
+						<li>No ordinal magic in tests</li>
+						<li>Locality: one place to narrow</li>
+						<li>Delete local cast copies</li>
+						<li>Tests assert domain facts</li>
+					</ul>
+				</article>
+
+				<!-- Candidate 2 -->
+				<article id="candidate-2" class="space-y-5 scroll-mt-6">
+					<div class="flex flex-wrap items-center gap-3">
+						<h2 class="font-serif text-2xl text-slate-100">
+							One time adapter, one command adapter, one oxlint runner
+						</h2>
+						<span
+							class="rounded-full border border-emerald-400/40 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-400"
+							>Strong</span
+						>
+						<span class="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-400"
+							>local-substitutable</span
+						>
+					</div>
+					<div
+						class="rounded-lg border border-slate-800 bg-slate-900 p-4 font-mono text-sm leading-6 text-slate-400"
+					>
+						adapters/reporting/format.ts:254 · adapters/reporting/gate-reports.ts:129 ·
+						adapters/process/capture.ts:217<br />
+						git-hooks/full-vet.ts:24 · use-cases/validate-staged.ts:210 · capture.ts:199-215 ·
+						validate-staged.ts:228-232<br />
+						benchmark/check.ts:14-17 · benchmark/generate-corpus.ts:78-81
+					</div>
+					<div class="grid md:grid-cols-2 gap-4">
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">Before — five implementations of one primitive</p>
+							<pre class="mermaid">
+flowchart LR
+  A[format.ts nsToMs] --> Z[callers]
+  B[gate-reports.ts nsToMs] --> Z
+  C[capture.ts elapsedMs] --> Z
+  D[full-vet.ts elapsedMs] --> Z
+  E[validate-staged.ts inline] --> Z
+  classDef leak stroke:#f87171,stroke-width:2px;
+  class A,B,C,D,E leak
+							</pre>
+						</div>
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">After — one adapter, many callers</p>
+							<pre class="mermaid">
+flowchart LR
+  T[time adapter] --> A[format]
+  T --> B[run-gate]
+  T --> C[hooks]
+  P[command adapter] --> C
+  P --> D[benchmark]
+  classDef deep stroke:#34d399,stroke-width:3px,fill:#334155;
+  class T,P deep
+							</pre>
+						</div>
+					</div>
+					<div class="grid md:grid-cols-2 gap-6 text-sm">
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Problem</p>
+							<p>
+								One primitive lives in five implementations; they already disagree —
+								<span class="font-mono text-xs">nsToMs</span> clamps to zero, the three
+								<span class="font-mono text-xs">elapsedMs</span> copies do not. Local-bin PATH is
+								built twice; process spawn four ways. A rounding change must land in five places.
+							</p>
+						</div>
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Solution</p>
+							<p>
+								One time adapter owning the clamp rule, one command adapter owning spawn plus
+								local-bin PATH, imported by every site. Keep the seam narrow — one implementation
+								each, wired directly.
+							</p>
+						</div>
+					</div>
+					<ul class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-emerald-300/90">
+						<li>Five copies collapse to one</li>
+						<li>Locality: clamp in one module</li>
+						<li>Fakes for both hooks</li>
+						<li>Leverage: one interface, N callers</li>
+						<li>Boundary cases tested once</li>
+					</ul>
+				</article>
+
+				<!-- Candidate 3 -->
+				<article id="candidate-3" class="space-y-5 scroll-mt-6">
+					<div class="flex flex-wrap items-center gap-3">
+						<h2 class="font-serif text-2xl text-slate-100">
+							Delete formatKit; give StepRowState one home
+						</h2>
+						<span
+							class="rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-400"
+							>Worth exploring</span
+						>
+						<span class="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-400"
+							>in-process</span
+						>
+					</div>
+					<div
+						class="rounded-lg border border-slate-800 bg-slate-900 p-4 font-mono text-sm leading-6 text-slate-400"
+					>
+						adapters/reporting/format.ts:30-73 · adapters/reporting/ansi.ts ·
+						adapters/reporting/reporter.ts:194-196, 212-214, 232-234<br />
+						policy/step/step-result.ts:65-71 · policy/step/step-result-view.ts:50-61
+					</div>
+					<div class="grid md:grid-cols-2 gap-4">
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">Before — pass-through plus a split row concept</p>
+							<div class="cross">
+								<div class="band leak">formatKit — 9 × return formatX(input)</div>
+								<div class="band leak">ansi.ts — constant bag, one consumer</div>
+								<div class="band leak">reporter.ts → writeStepRowStateField</div>
+								<div class="band leak">format.ts → readStepRowStateI1</div>
+							</div>
+						</div>
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">After — rows owned by the reporter</p>
+							<div class="cross">
+								<div class="band-deep deep text-center">
+									createReporter<br /><span class="text-xs text-emerald-200/70"
+										>owns rows + start / finish / skip transitions</span
+									>
+								</div>
+								<div class="band text-center">pure format functions — imported directly</div>
+								<div class="band text-center">format.ts reads plain readonly rows</div>
+							</div>
+						</div>
+					</div>
+					<div class="grid md:grid-cols-2 gap-6 text-sm">
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Problem</p>
+							<p>
+								<span class="font-mono text-xs">formatKit</span> is a shallow module: nine methods
+								whose interface duplicates the implementation's function names. One
+								<span class="font-mono text-xs">StepRowState</span> is written through a generic
+								mutator in policy and read through a viewer in policy — four modules for one
+								transition.
+							</p>
+						</div>
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Solution</p>
+							<p>
+								Delete <span class="font-mono text-xs">formatKit</span>, import the pure functions,
+								fold <span class="font-mono text-xs">ansi.ts</span> into format. Move rows and their
+								transitions next to the reporter; hand the formatter plain readonly rows.
+							</p>
+						</div>
+					</div>
+					<ul class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-amber-300/90">
+						<li>Delete two shallow modules</li>
+						<li>Locality: rows with reporter</li>
+						<li>Tests assert rendered output</li>
+						<li>No generic field mutator</li>
+						<li>Smaller interface than today</li>
+					</ul>
+				</article>
+
+				<!-- Candidate 4 -->
+				<article id="candidate-4" class="space-y-5 scroll-mt-6">
+					<div class="flex flex-wrap items-center gap-3">
+						<h2 class="font-serif text-2xl text-slate-100">
+							Consolidate lint internals; leave the pack's interface alone
+						</h2>
+						<span
+							class="rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-400"
+							>Worth exploring</span
+						>
+						<span class="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-400"
+							>in-process</span
+						>
+					</div>
+					<div
+						class="rounded-lg border border-slate-800 bg-slate-900 p-4 font-mono text-sm leading-6 text-slate-400"
+					>
+						lint/helpers/messages.ts · messages-more.ts · guards.ts · naming.ts · ast.ts · schema.ts
+						· fs.ts:128-134<br />
+						lint/rules/core.ts:17-41, 43-49 · lint/plugin.ts
+					</div>
+					<div class="grid md:grid-cols-2 gap-4">
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">Before — one rule, six shallow modules</p>
+							<div class="grid grid-cols-3 gap-2 content-center h-full">
+								<div class="node">messages</div>
+								<div class="node">messages-more</div>
+								<div class="node">guards</div>
+								<div class="node">naming</div>
+								<div class="node">ast</div>
+								<div class="node">schema</div>
+								<div class="node col-span-2 border-red-400/60">isImportSpecifierNode ×2</div>
+								<div class="node deep border-emerald-400">core rule</div>
+							</div>
+						</div>
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">After — one AST module; fs.ts stays deep</p>
+							<div class="grid grid-cols-2 gap-3 content-center h-full">
+								<div class="node deep border-emerald-400 row-span-2 p-5">
+									ast.ts<br /><span class="normal-case tracking-normal text-emerald-200/70"
+										>guards · naming · predicates<br />isImportSpecifierNode</span
+									>
+								</div>
+								<div class="node">messages.ts</div>
+								<div class="node">schema.ts</div>
+								<div class="node deep border-emerald-400 col-span-2">fs.ts — unchanged</div>
+							</div>
+						</div>
+					</div>
+					<div class="grid md:grid-cols-2 gap-6 text-sm">
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Problem</p>
+							<p>
+								The pack's external interface is small and deep — sound, untouched. Internally a
+								rule pulls from six tiny modules;
+								<span class="font-mono text-xs">messages-more.ts</span> names no concept, and
+								<span class="font-mono text-xs">isImportSpecifierNode</span> is duplicated in
+								<span class="font-mono text-xs">core.ts</span> and
+								<span class="font-mono text-xs">fs.ts</span>.
+							</p>
+						</div>
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Solution</p>
+							<p>
+								Merge the two message modules, fold
+								<span class="font-mono text-xs">guards.ts</span> and
+								<span class="font-mono text-xs">naming.ts</span> into
+								<span class="font-mono text-xs">ast.ts</span>, move the duplicated predicate there.
+								No new seams, ports, or registries.
+							</p>
+						</div>
+					</div>
+					<ul class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-amber-300/90">
+						<li>One AST-predicate module</li>
+						<li>Locality: one predicate copy</li>
+						<li>Fewer imports per rule</li>
+						<li>External interface unchanged</li>
+						<li>fs.ts stays whole</li>
+					</ul>
+				</article>
+
+				<!-- Candidate 5 -->
+				<article id="candidate-5" class="space-y-5 scroll-mt-6">
+					<div class="flex flex-wrap items-center gap-3">
+						<h2 class="font-serif text-2xl text-slate-100">
+							One findings pipeline for the benchmark tooling
+						</h2>
+						<span
+							class="rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-400"
+							>Worth exploring</span
+						>
+						<span class="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-400"
+							>ports &amp; adapters</span
+						>
+					</div>
+					<div
+						class="rounded-lg border border-slate-800 bg-slate-900 p-4 font-mono text-sm leading-6 text-slate-400"
+					>
+						benchmark/check.ts:6-12, 14-25, 27-44 · benchmark/generate-corpus.ts:14-27, 77-120 ·
+						benchmark/rule-ids.ts
+					</div>
+					<div class="grid md:grid-cols-2 gap-4">
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">Before — two pipelines, one concept</p>
+							<pre class="mermaid">
+flowchart LR
+  A[check.ts] --> X[spawn oxlint]
+  B[generate-corpus.ts] --> Y[spawn oxlint]
+  X --> P[parse diagnostics]
+  Y --> Q[parse diagnostics]
+  P --> M[map rule IDs]
+  Q --> N[map rule IDs]
+  classDef leak stroke:#f87171,stroke-width:2px;
+  class X,Y,P,Q,M,N leak
+							</pre>
+						</div>
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">After — one reader, two callers</p>
+							<pre class="mermaid">
+flowchart LR
+  R[readRulePackFindings] --> A[check.ts]
+  R --> B[generate-corpus.ts]
+  R --> O[(oxlint adapter)]
+  classDef deep stroke:#34d399,stroke-width:3px,fill:#334155;
+  class R deep
+							</pre>
+						</div>
+					</div>
+					<div class="grid md:grid-cols-2 gap-6 text-sm">
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Problem</p>
+							<p>
+								Both modules spawn oxlint, accept exit 0/1, parse diagnostics, map canonical rule
+								IDs, and throw on unknown ids. <span class="font-mono text-xs">RULE_IDS</span> is a
+								hand-kept second copy of the canonical set. Adding a rule needs two edits.
+							</p>
+						</div>
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Solution</p>
+							<p>
+								One
+								<span class="font-mono text-xs">readRulePackFindings(rels, runner?)</span> returning
+								<span class="font-mono text-xs">{ byFile, byRule, total }</span>; build both
+								consumers from it and derive <span class="font-mono text-xs">RULE_IDS</span> from
+								the canonical map.
+							</p>
+						</div>
+					</div>
+					<ul class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-amber-300/90">
+						<li>One parser, two callers</li>
+						<li>Leverage: fake runner in tests</li>
+						<li>Locality: canonical ids in one place</li>
+						<li>No corpus needed in tests</li>
+						<li>Two real callers justify the seam</li>
+					</ul>
+				</article>
+
+				<!-- Candidate 6 -->
+				<article id="candidate-6" class="space-y-5 scroll-mt-6">
+					<div class="flex flex-wrap items-center gap-3">
+						<h2 class="font-serif text-2xl text-slate-100">
+							Split validate-staged's untestable main; name the metrics interface
+						</h2>
+						<span
+							class="rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-400"
+							>Worth exploring</span
+						>
+						<span class="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-400"
+							>local-substitutable</span
+						>
+					</div>
+					<div
+						class="rounded-lg border border-slate-800 bg-slate-900 p-4 font-mono text-sm leading-6 text-slate-400"
+					>
+						quality-gate/use-cases/validate-staged.ts:23-56, 58-92, 94-129, 160-184, 201-215,
+						217-226, 228-232<br />
+						adapters/reporting/metrics.ts:3-9 · git-hooks/full-vet.ts:14-19
+					</div>
+					<div class="grid md:grid-cols-2 gap-4">
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">Before — one interface, hardwired seam</p>
+							<div class="cross">
+								<div class="band leak">main(): Promise&lt;number&gt; — the only export</div>
+								<div class="band leak">
+									git status · file-selector JSON · Bun.spawn ×3 · appendMetric
+								</div>
+								<div class="band leak">no test can reach a decision</div>
+								<div class="band leak">appendMetric(record: Record&lt;string, unknown&gt;)</div>
+							</div>
+						</div>
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">After — pure decisions behind a thin adapter</p>
+							<div class="cross">
+								<div class="band-deep deep text-center">
+									decideChecks · partialPaths · readSelection<br /><span
+										class="text-xs text-emerald-200/70"
+										>pure, directly testable</span
+									>
+								</div>
+								<div class="band text-center">main() — thin spawn / write adapter</div>
+								<div class="band text-center">named metrics interface (union of hook shapes)</div>
+							</div>
+						</div>
+					</div>
+					<div class="grid md:grid-cols-2 gap-6 text-sm">
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Problem</p>
+							<p>
+								<span class="font-mono text-xs">main()</span> is the only interface: git parsing,
+								external JSON, three subprocess decisions, and metric writing fused behind a
+								hardwired process seam. Its metrics interface is
+								<span class="font-mono text-xs">Record&lt;string, unknown&gt;</span>, so two callers
+								invent incompatible shapes.
+							</p>
+						</div>
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Solution</p>
+							<p>
+								In the same module, export the pure decisions and keep one thin
+								<span class="font-mono text-xs">main()</span> for spawn and write. Give
+								<span class="font-mono text-xs">appendMetric</span> a named union interface covering
+								both hooks.
+							</p>
+						</div>
+					</div>
+					<ul class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-amber-300/90">
+						<li>Decisions testable without git</li>
+						<li>Locality: one named metrics interface</li>
+						<li>Unexpected-document path covered</li>
+						<li>Thin adapter at the seam</li>
+						<li>Two real callers justify the seam</li>
+					</ul>
+				</article>
+
+				<!-- Candidate 7 -->
+				<article id="candidate-7" class="space-y-5 scroll-mt-6">
+					<div class="flex flex-wrap items-center gap-3">
+						<h2 class="font-serif text-2xl text-slate-100">
+							One runThenCheck use case; leave validateStepGraph alone
+						</h2>
+						<span
+							class="rounded-full border border-slate-600 px-3 py-1 text-xs font-semibold text-slate-400"
+							>Speculative</span
+						>
+						<span class="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-400"
+							>in-process</span
+						>
+					</div>
+					<div
+						class="rounded-lg border border-slate-800 bg-slate-900 p-4 font-mono text-sm leading-6 text-slate-400"
+					>
+						quality-gate/policy/exit-status.ts:29-59 · quality-gate/checks/coverage-threshold.ts ·
+						quality-gate/checks/crap4ts.ts<br />
+						quality-gate/vet.ts:97-103 · policy/plan.ts:71-117 (deep — keep)
+					</div>
+					<div class="grid md:grid-cols-2 gap-4">
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">Before — three copies of one sequence</p>
+							<div class="cross">
+								<div class="band leak">coverage-threshold.ts — run → check → exitWith</div>
+								<div class="band leak">crap4ts.ts — run → check → exitWith</div>
+								<div class="band leak">vet.ts — runTestsWithCoverage → check</div>
+								<div class="band leak">planStepExit re-reads outcome via 3 views</div>
+							</div>
+						</div>
+						<div class="rounded-lg border border-slate-800 bg-slate-900 p-4 diagram">
+							<p class="faded-label mb-3">After — one use case</p>
+							<div class="cross">
+								<div class="band-deep deep text-center">
+									runThenCheck({ run, check, labels })<br /><span
+										class="text-xs text-emerald-200/70"
+										>abort propagation + exit planning</span
+									>
+								</div>
+								<div class="band text-center">one named result for planStepExit</div>
+								<div class="band text-center">validateStepGraph unchanged</div>
+							</div>
+						</div>
+					</div>
+					<div class="grid md:grid-cols-2 gap-6 text-sm">
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Problem</p>
+							<p>
+								Two check CLIs share the identical run → check → exit sequence and
+								<span class="font-mono text-xs">vet.ts</span> repeats it a third time.
+								<span class="font-mono text-xs">validateStepGraph</span> is the one deep part of
+								policy — keep it exactly as-is.
+							</p>
+						</div>
+						<div>
+							<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">Solution</p>
+							<p>
+								One <span class="font-mono text-xs">runThenCheck</span> use case parameterized by
+								its run, check, and labels; give
+								<span class="font-mono text-xs">planStepExit</span> a named result instead of a bag
+								of strings.
+							</p>
+						</div>
+					</div>
+					<ul class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-400">
+						<li>Three sequences become one</li>
+						<li>Locality: exit planning in one module</li>
+						<li>Untested CLIs get coverage</li>
+						<li>validateStepGraph untouched</li>
+						<li>Smaller interface surface</li>
+					</ul>
+				</article>
+			</section>
+
+			<section
+				id="top-recommendation"
+				class="rounded-xl border border-emerald-400/30 bg-slate-900 p-7 space-y-3"
+			>
+				<p class="text-xs uppercase tracking-[.2em] text-emerald-400">Top recommendation</p>
+				<h2 class="font-serif text-3xl text-slate-100">Collapse the positional-reader zoo</h2>
+				<p class="text-slate-300 max-w-3xl">
+					It is a seam tax paid by every caller and every test: ordinal names in the interface,
+					ordinal positions in the code, and four modules to state one fact. One accessor interface
+					concentrates the narrowing in one place — the largest available gain in locality and
+					leverage, and a prerequisite for doing candidates 3, 6, and 7 cleanly.
+					<a
+						class="text-emerald-400 underline decoration-emerald-400/40 underline-offset-4"
+						href="#candidate-1"
+						>See the card →</a
+					>
+				</p>
+			</section>
+
+			<footer class="border-t border-slate-800 pt-6 text-xs text-slate-500">
+				Generated from a fresh-context codebase walk. Architecture vocabulary from the
+				<span class="font-mono">design</span> skill. No interfaces proposed yet.
+			</footer>
+		</main>
+	</body>
+</html>

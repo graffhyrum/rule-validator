@@ -1,4 +1,4 @@
-import { BACKUP_DIR } from "../plan/constants.ts";
+import { BACKUP_DIR } from "../plan/paths.ts";
 
 const PATTERNS = [
 	"package.json",
@@ -23,14 +23,18 @@ const SKIP_PREFIXES = [
 	`${BACKUP_DIR}/`,
 ] as const;
 
-export async function discover(root: string): Promise<readonly string[]> {
+export async function discover(root: string) {
 	const found = new Set<string>();
+
 	for (const pattern of PATTERNS) {
 		for await (const path of new Bun.Glob(pattern).scan(root)) {
 			const relative = path.replaceAll("\\", "/");
+
 			if (SKIP_PREFIXES.some((prefix) => relative.startsWith(prefix))) continue;
+
 			found.add(relative);
 		}
 	}
+
 	return [...found].sort();
 }
