@@ -15,7 +15,7 @@ export function shouldSkipFsFile(source: string, filename: string): boolean {
 	return skip;
 }
 
-function nearestTsconfig(filename: string): string | undefined {
+export function nearestTsconfig(filename: string): string | undefined {
 	if (filename.length === 0) return undefined;
 	let dir = dirname(filename);
 	for (;;) {
@@ -27,7 +27,7 @@ function nearestTsconfig(filename: string): string | undefined {
 	}
 }
 
-function readTsconfigOmitsBun(path: string): boolean {
+export function readTsconfigOmitsBun(path: string): boolean {
 	try {
 		const parsed = Bun.JSONC.parse(readFileSync(path, "utf8")) as {
 			readonly compilerOptions?: { readonly types?: unknown };

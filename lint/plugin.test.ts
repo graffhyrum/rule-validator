@@ -257,6 +257,7 @@ for (const fixCase of FIX_CASES) {
 
 const NODE_TYPES_FILE = new URL("./fixtures/node-types/run.ts", import.meta.url).pathname;
 const BUN_TYPES_FILE = new URL("./fixtures/bun-types/load.ts", import.meta.url).pathname;
+const FS_FILE_HELPER = new URL("./rules/fs-file.ts", import.meta.url).pathname;
 
 tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
 	valid: [
@@ -271,6 +272,10 @@ tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
 		'import { readFileSync } from "node:fs";\ndeclare const ctx: { skill: { transform: (fn: (e: unknown) => void) => Promise<void> } };\nfunction addSkills(e: unknown) {\n\treadFileSync("path", "utf8");\n\tvoid e;\n}\nawait ctx.skill.transform((e) => addSkills(e));',
 		'import { readFileSync } from "node:fs";\nexport function readJsonFile(path: string): string {\n\treturn readFileSync(path, "utf8");\n}',
 		'import { readFileSync } from "node:fs";\nconst port: FilesPort = {\n\tread(path: string): string {\n\t\treturn readFileSync(path, "utf8");\n\t},\n};',
+		{
+			code: await Bun.file(FS_FILE_HELPER).text(),
+			filename: FS_FILE_HELPER,
+		},
 	],
 	invalid: [
 		{
