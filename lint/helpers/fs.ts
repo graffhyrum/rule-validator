@@ -22,10 +22,16 @@ import {
 	nearestFunction,
 	needsParensForAwait,
 	promiseReturnTypeEdit,
-	propertyName,
+	syncContractSkip,
 } from "./ast.ts";
 import { isAstNode, isImportSpecifierNode, isNode, isStringLiteral } from "./guards.ts";
-import { fsMessage, fsReplacement, hasFsTrigger, shouldSkipFsCall } from "./fs-triggers.ts";
+import {
+	fsMessage,
+	fsReplacement,
+	hasFsTrigger,
+	shouldSkipFsCall,
+	shouldSkipFsFile,
+} from "./fs-triggers.ts";
 
 export { fsMessage, shouldSkipFsCall };
 
@@ -56,9 +62,13 @@ export function createFsVisitors(context: RuleContext): Visitor {
 		promisesAliases: new Set<string>(),
 	};
 	const fixState: FixState = { source: context.sourceCode, converted: new Set<number>() };
+	let skipFile = false;
+	let skipContract: (ancestors: readonly unknown[]) => boolean = () => false;
 	return {
 		Program(node) {
 			if (!isNode<ProgramNode>(node, "Program")) return;
+			skipFile = shouldSkipFsFile(context.sourceCode.getText(), context.filename);
+			skipContract = skipFile ? skipContract : syncContractSkip(node);
 			for (const stmt of node.body) recordFsImport(bindings, stmt);
 		},
 		VariableDeclarator(node) {
@@ -66,8 +76,10 @@ export function createFsVisitors(context: RuleContext): Visitor {
 		},
 		CallExpression(node) {
 			if (!isNode<CallExpressionNode>(node, "CallExpression")) return;
+			if (skipFile) return;
 			const symbol = resolveFsCall(node, bindings);
 			if (!symbol || shouldSkipFsCall(symbol, node)) return;
+			if (skipContract(context.sourceCode.getAncestors(node))) return;
 			const edits = fsFix(symbol, node, fixState);
 			context.report({
 				node,
@@ -176,7 +188,7 @@ function recordFsDeclarator(bindings: FsBindings, declarator: AstNode): void {
 	}
 	if (
 		isNode<MemberExpressionNode>(init, "MemberExpression") &&
-		propertyName(init) === "promises" &&
+		memberName(init) === "promises" &&
 		isRequireFs(init.object)
 	) {
 		if (isNode<IdentifierNode>(declarator.id, "Identifier")) {
@@ -190,7 +202,7 @@ export function resolveFsCall(call: CallExpressionNode, bindings: FsBindings): s
 	const callee = call.callee;
 	if (isNode<IdentifierNode>(callee, "Identifier")) return bindings.namedLocals.get(callee.name);
 	if (!isNode<MemberExpressionNode>(callee, "MemberExpression")) return undefined;
-	const symbol = propertyName(callee);
+	const symbol = memberName(callee);
 	if (!symbol || !hasFsTrigger(symbol)) return undefined;
 	const object = callee.object;
 	if (isRequireFs(object)) return symbol;
@@ -202,7 +214,7 @@ export function resolveFsCall(call: CallExpressionNode, bindings: FsBindings): s
 	}
 	if (
 		isNode<MemberExpressionNode>(object, "MemberExpression") &&
-		propertyName(object) === "promises"
+		memberName(object) === "promises"
 	) {
 		const root = object.object;
 		if (isNode<IdentifierNode>(root, "Identifier") && bindings.moduleLocals.get(root.name) === "fs")
@@ -261,6 +273,11 @@ function recordExportedBinding(
 	} else if (typeof exported === "string" && hasFsTrigger(exported)) {
 		bindings.namedLocals.set(local, exported);
 	}
+}
+
+function memberName(node: AstNode | undefined): string | undefined {
+	if (!isNode<MemberExpressionNode>(node, "MemberExpression") || node.computed) return undefined;
+	return isNode<IdentifierNode>(node.property, "Identifier") ? node.property.name : undefined;
 }
 
 function requireSpecifier(node: AstNode | undefined): string | undefined {

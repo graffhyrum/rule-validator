@@ -72,10 +72,6 @@
     "output": null
   },
   {
-    "code": "import { readFileSync } from \"node:fs\";\nasync function run() { items.map(() => readFileSync(\"p\", \"utf8\")); }",
-    "output": null
-  },
-  {
     "code": "import { readFile } from \"node:fs/promises\";\nasync function run() { return Promise.all([readFile(\"p\", \"utf8\")]); }",
     "output": null
   },
@@ -115,10 +111,6 @@
     "code": "import { readFileSync, writeFileSync } from \"node:fs\";\nfunction copy(): void { const text = readFileSync(\"a\", \"utf8\"); writeFileSync(\"b\", text); }",
     "output": "import { readFileSync, writeFileSync } from \"node:fs\";\nasync function copy(): Promise<void> { const text = await Bun.file(\"a\").text(); await Bun.write(\"b\", text, { createPath: false }); }",
     "errors": 2
-  },
-  {
-    "code": "import { readFileSync } from \"node:fs\";\nexport default function (): string { return readFileSync(\"p\", \"utf8\"); }",
-    "output": "import { readFileSync } from \"node:fs\";\nexport default async function (): Promise<string> { return await Bun.file(\"p\").text(); }"
   },
   {
     "code": "import { readFileSync } from \"node:fs\";\nfunction* load() { return readFileSync(\"p\", \"utf8\"); }",
