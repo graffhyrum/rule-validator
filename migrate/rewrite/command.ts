@@ -1,6 +1,6 @@
 import { V2_COMMAND } from "../plan/pack.ts";
 import { WRAPPER_PATH } from "../plan/paths.ts";
-import { shellQuote } from "../shell-quote.ts";
+import { shellQuote } from "./shell-quote.ts";
 import type { Command } from "../scan/usage.ts";
 
 /** Explicit lists become arguments; generated lists become a wrapper invocation. */

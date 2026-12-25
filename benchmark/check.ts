@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { readRulePackFindings } from "./rule-pack-findings.ts";
+import { readRulePackFindings } from "./support/rule-pack-findings.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
 

@@ -1,6 +1,6 @@
 import { BACKUP_DIR } from "../plan/paths.ts";
 import type { Action, ApplyResult, Plan } from "../plan/types.ts";
-import { shellQuote } from "../shell-quote.ts";
+import { shellQuote } from "../rewrite/shell-quote.ts";
 
 export type Report = {
 	readonly plan: Plan;

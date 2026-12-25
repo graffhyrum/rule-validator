@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { manifestPath } from "./manifest-path.ts";
 import { CANONICAL_RULE_IDS } from "./rule-ids.ts";
 
-const ROOT = resolve(import.meta.dir, "..");
+const ROOT = resolve(import.meta.dir, "../..");
 
 export const RULE_IDS = Object.values(CANONICAL_RULE_IDS).sort((a, b) => a.localeCompare(b));
 

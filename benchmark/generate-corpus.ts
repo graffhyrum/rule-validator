@@ -1,7 +1,7 @@
 import { mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { mapTemplates, templateCount } from "./corpus-templates.ts";
-import { RULE_IDS, readRulePackFindings } from "./rule-pack-findings.ts";
+import { RULE_IDS, readRulePackFindings } from "./support/rule-pack-findings.ts";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 const CORPUS = path.join(ROOT, "benchmark", "corpus");
