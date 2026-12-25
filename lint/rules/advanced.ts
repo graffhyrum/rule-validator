@@ -48,14 +48,31 @@ export const advancedRules = {
 	},
 } satisfies RuleMap;
 
+const PREDICATE_FUNCTIONS: ReadonlySet<string> = new Set([
+	"ArrowFunctionExpression",
+	"FunctionDeclaration",
+	"FunctionExpression",
+]);
+
 function predicateOwnerName(ancestors: readonly unknown[]): string | undefined {
 	for (let i = ancestors.length - 1; i >= 0; i -= 1) {
 		const ancestor = ancestors[i];
-		if (!isAstNode(ancestor) || !PREDICATE_OWNERS.has(ancestor.type)) continue;
+		if (!isAstNode(ancestor)) continue;
+		if (PREDICATE_FUNCTIONS.has(ancestor.type)) {
+			return functionOwnerName(ancestor, ancestors[i - 1]);
+		}
+		if (!PREDICATE_OWNERS.has(ancestor.type)) continue;
 		const name = ownerName(ancestor);
 		if (name !== undefined) return name;
 	}
 	return undefined;
+}
+
+function functionOwnerName(fn: AstNode, parent: unknown): string | undefined {
+	const own = ownerName(fn);
+	if (own !== undefined) return own;
+	if (!isAstNode(parent) || !PREDICATE_OWNERS.has(parent.type)) return undefined;
+	return ownerName(parent);
 }
 
 function ownerName(ancestor: AstNode): string | undefined {
