@@ -181,6 +181,53 @@ for (const fixCase of FIX_CASES) {
 	});
 }
 
+const NODE_TYPES_FILE = new URL("./fixtures/node-types/run.ts", import.meta.url).pathname;
+const BUN_TYPES_FILE = new URL("./fixtures/bun-types/load.ts", import.meta.url).pathname;
+
+tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
+	valid: [
+		{
+			code: '#!/usr/bin/env node\nimport { readFileSync } from "node:fs";\nreadFileSync("path", "utf8");',
+			filename: "node-shebang.ts",
+		},
+		{
+			code: 'import fs from "node:fs";\nexport async function check(configFile: string): Promise<string> {\n\treturn fs.readFileSync(configFile, "utf8");\n}',
+			filename: NODE_TYPES_FILE,
+		},
+		'import { readFileSync } from "node:fs";\ndeclare const ctx: { skill: { transform: (fn: (e: unknown) => void) => Promise<void> } };\nfunction addSkills(e: unknown) {\n\treadFileSync("path", "utf8");\n\tvoid e;\n}\nawait ctx.skill.transform((e) => addSkills(e));',
+		'import { readFileSync } from "node:fs";\nexport function readJsonFile(path: string): string {\n\treturn readFileSync(path, "utf8");\n}',
+		'import { readFileSync } from "node:fs";\nconst port: FilesPort = {\n\tread(path: string): string {\n\t\treturn readFileSync(path, "utf8");\n\t},\n};',
+		'import { readFileSync } from "node:fs";\nasync function run() { items.map(() => readFileSync("p", "utf8")); }',
+	],
+	invalid: [
+		{
+			code: '#!/usr/bin/env bun\nimport { readFileSync } from "node:fs";\nreadFileSync("path", "utf8");',
+			filename: "bun-shebang.ts",
+			errors: 1,
+			output: null,
+		},
+		{
+			code: 'import { readFile } from "node:fs/promises";\nexport async function load(path: string): Promise<string> {\n\treturn await readFile(path, "utf8");\n}',
+			filename: BUN_TYPES_FILE,
+			errors: 1,
+			output:
+				'import { readFile } from "node:fs/promises";\nexport async function load(path: string): Promise<string> {\n\treturn await Bun.file(path).text();\n}',
+		},
+		{
+			code: 'import { readFileSync } from "node:fs";\nfunction load(): string {\n\treturn readFileSync("p", "utf8");\n}',
+			errors: 1,
+			output:
+				'import { readFileSync } from "node:fs";\nasync function load(): Promise<string> {\n\treturn await Bun.file("p").text();\n}',
+		},
+		{
+			code: 'import { readFileSync } from "node:fs";\nexport async function load(path: string): Promise<string> {\n\treturn readFileSync(path, "utf8");\n}',
+			errors: 1,
+			output:
+				'import { readFileSync } from "node:fs";\nexport async function load(path: string): Promise<string> {\n\treturn await Bun.file(path).text();\n}',
+		},
+	],
+});
+
 describe("prefer-bun-file-io trigger table", () => {
 	it("documents every trigger in README.md", async () => {
 		const readme = await Bun.file(new URL("../README.md", import.meta.url)).text();
