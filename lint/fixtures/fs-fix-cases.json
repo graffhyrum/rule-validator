@@ -117,10 +117,6 @@
     "errors": 2
   },
   {
-    "code": "import { readFileSync } from \"node:fs\";\nexport default function (): string { return readFileSync(\"p\", \"utf8\"); }",
-    "output": "import { readFileSync } from \"node:fs\";\nexport default async function (): Promise<string> { return await Bun.file(\"p\").text(); }"
-  },
-  {
     "code": "import { readFileSync } from \"node:fs\";\nfunction* load() { return readFileSync(\"p\", \"utf8\"); }",
     "output": null
   },

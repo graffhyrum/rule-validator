@@ -5,12 +5,28 @@ import type {
 	IdentifierNode,
 	LiteralNode,
 	MemberExpressionNode,
+	ProgramNode,
 	Scope,
 	SourceCode,
 	UnaryExpressionNode,
 	Variable,
 } from "../oxlint-types.d.ts";
 import { isAstNode, isNode } from "./guards.ts";
+
+const SKIP_FUNCTION_TYPES: ReadonlySet<string> = new Set([
+	"FunctionDeclaration",
+	"FunctionExpression",
+	"ArrowFunctionExpression",
+]);
+const NON_CHILD_KEYS: ReadonlySet<string> = new Set([
+	"parent",
+	"loc",
+	"range",
+	"start",
+	"end",
+	"tokens",
+	"comments",
+]);
 
 export function propertyName(node: AstNode | undefined): string | undefined {
 	if (!isNode<MemberExpressionNode>(node, "MemberExpression") || node.computed) return undefined;
@@ -85,6 +101,21 @@ const TIGHTER_PARENT_TYPES: ReadonlySet<string> = new Set([
 	"TSNonNullExpression",
 ]);
 const PROMISE_COMBINATORS: ReadonlySet<string> = new Set(["all", "allSettled", "any", "race"]);
+const ARRAY_CALLBACK_METHODS: ReadonlySet<string> = new Set([
+	"every",
+	"filter",
+	"find",
+	"findIndex",
+	"findLast",
+	"findLastIndex",
+	"flatMap",
+	"forEach",
+	"map",
+	"reduce",
+	"reduceRight",
+	"some",
+	"from",
+]);
 
 export function nearestFunction(
 	ancestors: readonly unknown[],
@@ -161,4 +192,108 @@ export function needsParensForAwait(parent: AstNode | undefined, call: AstNode):
 	if (parent.type === "MemberExpression") return parent.object === call;
 	if (parent.type === "TaggedTemplateExpression") return "tag" in parent && parent.tag === call;
 	return "expression" in parent && parent.expression === call;
+}
+
+export function syncContractSkip(program: ProgramNode): (ancestors: readonly unknown[]) => boolean {
+	const names = new Set<string>();
+	walk(program, (node) => {
+		if (!isNode<CallExpressionNode>(node, "CallExpression")) return;
+		if (isArrayCallbackCall(node)) return;
+		for (const arg of node.arguments) collectContractArg(arg, names);
+	});
+	return (ancestors) => isSyncContractCall(ancestors, names);
+}
+
+function isSyncContractCall(
+	ancestors: readonly unknown[],
+	contractNames: ReadonlySet<string>,
+): boolean {
+	const target = nearestFunction(ancestors);
+	if (!target || isAsyncFunction(target.fn)) return false;
+	if (isCallbackArgument(target.fn, target.parent)) return true;
+	if (hasExportAncestor(ancestors) || hasTypedPortAncestor(ancestors)) return true;
+	const name = functionName(target.fn, target.parent);
+	return name !== undefined && contractNames.has(name);
+}
+
+function collectContractArg(arg: AstNode, names: Set<string>): void {
+	if (!SKIP_FUNCTION_TYPES.has(arg.type)) return;
+	walk(arg, (node) => {
+		if (!isNode<CallExpressionNode>(node, "CallExpression")) return;
+		if (isNode(node.callee, "Identifier") && "name" in node.callee) {
+			const name = node.callee.name;
+			if (typeof name === "string") names.add(name);
+		}
+	});
+}
+
+function isAsyncFunction(fn: AstNode): boolean {
+	return "async" in fn && fn.async === true;
+}
+
+function isCallbackArgument(fn: AstNode, parent: AstNode | undefined): boolean {
+	if (parent?.type !== "CallExpression") return false;
+	if (fn.type !== "ArrowFunctionExpression" && fn.type !== "FunctionExpression") return false;
+	if (isArrayCallbackCall(parent)) return false;
+	return !("callee" in parent && parent.callee === fn);
+}
+
+function isArrayCallbackCall(node: AstNode): boolean {
+	if (!isNode<CallExpressionNode>(node, "CallExpression")) return false;
+	const method = propertyName(node.callee);
+	return method !== undefined && ARRAY_CALLBACK_METHODS.has(method);
+}
+
+function hasExportAncestor(ancestors: readonly unknown[]): boolean {
+	return ancestors.some(
+		(ancestor) =>
+			isAstNode(ancestor) &&
+			(ancestor.type === "ExportNamedDeclaration" || ancestor.type === "ExportDefaultDeclaration"),
+	);
+}
+
+function hasTypedPortAncestor(ancestors: readonly unknown[]): boolean {
+	for (const ancestor of ancestors) {
+		if (!isAstNode(ancestor)) continue;
+		if (ancestor.type === "VariableDeclarator" && isTypedDeclarator(ancestor)) return true;
+		if (
+			(ancestor.type === "ClassDeclaration" || ancestor.type === "ClassExpression") &&
+			"implements" in ancestor &&
+			Array.isArray(ancestor.implements) &&
+			ancestor.implements.length > 0
+		)
+			return true;
+	}
+	return false;
+}
+
+function isTypedDeclarator(node: AstNode): boolean {
+	if (!("id" in node) || !isAstNode(node.id)) return false;
+	if ("typeAnnotation" in node.id && node.id.typeAnnotation) return true;
+	return "init" in node && isAstNode(node.init) && node.init.type === "TSSatisfiesExpression";
+}
+
+function functionName(fn: AstNode, parent: AstNode | undefined): string | undefined {
+	if ("id" in fn && isAstNode(fn.id) && fn.id.type === "Identifier" && "name" in fn.id) {
+		return typeof fn.id.name === "string" ? fn.id.name : undefined;
+	}
+	if (!parent) return undefined;
+	if (parent.type === "VariableDeclarator" && "id" in parent) return exportedName(parent.id);
+	if (parent.type === "Property" || parent.type === "MethodDefinition") {
+		return "key" in parent ? exportedName(parent.key) : undefined;
+	}
+	return undefined;
+}
+
+function walk(node: unknown, visit: (node: AstNode) => void): void {
+	if (!isAstNode(node)) return;
+	visit(node);
+	for (const [key, value] of Object.entries(node)) {
+		if (NON_CHILD_KEYS.has(key)) continue;
+		if (Array.isArray(value)) {
+			for (const child of value) walk(child, visit);
+		} else {
+			walk(value, visit);
+		}
+	}
 }
