@@ -78,6 +78,11 @@ const cases = [
 		valid: "function isUser(value: unknown): value is { id: string } { return true; }",
 	},
 	{
+		rule: "type-predicate-name",
+		invalid: "const checkUser = (value: unknown): value is { id: string } => true;",
+		valid: "const ids = [null, \"a\"].filter((id): id is string => id !== null);",
+	},
+	{
 		rule: "prefer-bun-file-io",
 		invalid: "import { readFileSync } from \"node:fs\";\nconst text = readFileSync(\"path\");",
 		valid: "const text = await Bun.file(\"path\").text();",
