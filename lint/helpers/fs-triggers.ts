@@ -3,17 +3,21 @@ import { dirname, join } from "node:path";
 import type {
 	AstNode,
 	CallExpressionNode,
+	IdentifierNode,
 	ObjectExpressionNode,
 	PropertyNode,
 	TSAsExpressionNode,
+	Scope,
 } from "../oxlint-types.d.ts";
-import { exportedName } from "./ast.ts";
+import { exportedName, findVariable } from "./ast.ts";
 import { isNode, isStringLiteral } from "./guards.ts";
 
 const NODE_SHEBANG = /^#!.*(?:\/|\s|=)(?:node|deno)(?:\s|$)/;
 const tsconfigSkip = new Map<string, boolean>();
 
-export type FsCallShape = Pick<CallExpressionNode, "arguments">;
+export type FsCallShape = Pick<CallExpressionNode, "arguments"> & {
+	readonly scope?: Scope;
+};
 
 export interface FsFixCall extends FsCallShape {
 	readonly text: (node: AstNode) => string;
@@ -206,12 +210,42 @@ function isIncompatibleWrite(call: FsCallShape): boolean {
 function canInspectOptions(call: FsCallShape, optionIndex: number): boolean {
 	if (call.arguments.some((arg) => isNode<AstNode>(arg, "SpreadElement"))) return false;
 	const option = unwrapAs(call.arguments[optionIndex]);
-	if (!option || isCallback(option) || isStringLiteral(option)) return true;
+	if (!option || isCallback(option) || isProvenCallback(option, call) || isStringLiteral(option)) {
+		return true;
+	}
 	return isInspectableOptionsObject(option);
 }
 
-function isCallback(node: AstNode): boolean {
-	return node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression";
+function isCallback(node: AstNode | undefined): boolean {
+	return node?.type === "FunctionExpression" || node?.type === "ArrowFunctionExpression";
+}
+
+function isProvenCallback(node: AstNode, call: FsCallShape): boolean {
+	if (!isNode<IdentifierNode>(node, "Identifier") || !call.scope) return false;
+	const variable = findVariable(call.scope, node.name);
+	if (!variable) return false;
+	return variable.defs.some((def) => {
+		if (def.type === "FunctionName") return true;
+		if (annotationType(def.name) === "TSFunctionType") return true;
+		const init =
+			def.node && "init" in def.node
+				? unwrapAs((def.node.init ?? undefined) as AstNode | undefined)
+				: undefined;
+		return init !== undefined && isCallback(init);
+	});
+}
+
+function annotationType(node: unknown): string | undefined {
+	if (!node || typeof node !== "object" || !("typeAnnotation" in node)) return undefined;
+	const annotation = node.typeAnnotation;
+	if (!annotation || typeof annotation !== "object" || !("typeAnnotation" in annotation)) {
+		return undefined;
+	}
+	const inner = annotation.typeAnnotation;
+	if (!inner || typeof inner !== "object" || !("type" in inner) || typeof inner.type !== "string") {
+		return undefined;
+	}
+	return inner.type;
 }
 
 function isInspectableOptionsObject(node: AstNode): boolean {

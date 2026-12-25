@@ -194,6 +194,31 @@ export const nodeLockPort = {
 	invalid: [],
 });
 
+tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
+	valid: [],
+	invalid: [
+		{
+			code: `import { writeFile, writeFileSync } from "node:fs";
+declare const cb: () => void;
+writeFile("path", "data", cb);
+writeFileSync("path", "data", cb);`,
+			errors: 2,
+		},
+		{
+			code: `import { writeFile } from "node:fs";
+const cb = () => {};
+writeFile("path", "data", cb);`,
+			errors: 1,
+		},
+		{
+			code: `import { writeFile } from "node:fs";
+function cb() {}
+writeFile("path", "data", cb);`,
+			errors: 1,
+		},
+	],
+});
+
 const FIX_CASES = (await Bun.file(new URL("./fixtures/fs-fix-cases.json", import.meta.url)).json()) as readonly {
 	readonly code: string;
 	readonly output: string | null;

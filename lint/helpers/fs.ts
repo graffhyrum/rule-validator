@@ -78,7 +78,14 @@ export function createFsVisitors(context: RuleContext): Visitor {
 			if (!isNode<CallExpressionNode>(node, "CallExpression")) return;
 			if (skipFile) return;
 			const symbol = resolveFsCall(node, bindings);
-			if (!symbol || shouldSkipFsCall(symbol, node)) return;
+			if (
+				!symbol ||
+				shouldSkipFsCall(symbol, {
+					arguments: node.arguments,
+					scope: context.sourceCode.getScope(node),
+				})
+			)
+				return;
 			if (skipContract(context.sourceCode.getAncestors(node))) return;
 			const edits = fsFix(symbol, node, fixState);
 			context.report({
