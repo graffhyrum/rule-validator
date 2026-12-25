@@ -83,6 +83,20 @@ const cases = [
 		valid: "const ids = [null, \"a\"].filter((id): id is string => id !== null);",
 	},
 	{
+		rule: "type-predicate-name",
+		invalid:
+			"const checkUser = ((value: unknown): value is string => typeof value === \"string\") satisfies ((value: unknown) => boolean);",
+		valid:
+			"const ids = [null, \"a\"].filter(((id): id is string => id !== null) satisfies (id: unknown) => boolean);",
+	},
+	{
+		rule: "type-predicate-name",
+		invalid:
+			"const checkUser = ((value: unknown): value is string => typeof value === \"string\") as (value: unknown) => boolean;",
+		valid:
+			"const ids = [null, \"a\"].filter(((id): id is string => id !== null) as (id: unknown) => boolean);",
+	},
+	{
 		rule: "prefer-bun-file-io",
 		invalid: "import { readFileSync } from \"node:fs\";\nconst text = readFileSync(\"path\");",
 		valid: "const text = await Bun.file(\"path\").text();",

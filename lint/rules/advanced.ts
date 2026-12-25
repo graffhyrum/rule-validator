@@ -54,12 +54,20 @@ const PREDICATE_FUNCTIONS: ReadonlySet<string> = new Set([
 	"FunctionExpression",
 ]);
 
+const TRANSPARENT_WRAPPERS: ReadonlySet<string> = new Set([
+	"ParenthesizedExpression",
+	"TSAsExpression",
+	"TSNonNullExpression",
+	"TSSatisfiesExpression",
+	"TSTypeAssertion",
+]);
+
 function predicateOwnerName(ancestors: readonly unknown[]): string | undefined {
 	for (let i = ancestors.length - 1; i >= 0; i -= 1) {
 		const ancestor = ancestors[i];
 		if (!isAstNode(ancestor)) continue;
 		if (PREDICATE_FUNCTIONS.has(ancestor.type)) {
-			return functionOwnerName(ancestor, ancestors[i - 1]);
+			return functionOwnerName(ancestor, directOwnerParent(ancestors, i));
 		}
 		if (!PREDICATE_OWNERS.has(ancestor.type)) continue;
 		const name = ownerName(ancestor);
@@ -73,6 +81,15 @@ function functionOwnerName(fn: AstNode, parent: unknown): string | undefined {
 	if (own !== undefined) return own;
 	if (!isAstNode(parent) || !PREDICATE_OWNERS.has(parent.type)) return undefined;
 	return ownerName(parent);
+}
+
+function directOwnerParent(ancestors: readonly unknown[], index: number): unknown {
+	for (let i = index - 1; i >= 0; i -= 1) {
+		const node = ancestors[i];
+		if (isAstNode(node) && TRANSPARENT_WRAPPERS.has(node.type)) continue;
+		return node;
+	}
+	return undefined;
 }
 
 function ownerName(ancestor: AstNode): string | undefined {
