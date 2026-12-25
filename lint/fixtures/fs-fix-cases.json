@@ -72,6 +72,10 @@
     "output": null
   },
   {
+    "code": "import { readFileSync } from \"node:fs\";\nasync function run() { items.map(() => readFileSync(\"p\", \"utf8\")); }",
+    "output": null
+  },
+  {
     "code": "import { readFile } from \"node:fs/promises\";\nasync function run() { return Promise.all([readFile(\"p\", \"utf8\")]); }",
     "output": null
   },

@@ -197,7 +197,6 @@ tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
 		'import { readFileSync } from "node:fs";\ndeclare const ctx: { skill: { transform: (fn: (e: unknown) => void) => Promise<void> } };\nfunction addSkills(e: unknown) {\n\treadFileSync("path", "utf8");\n\tvoid e;\n}\nawait ctx.skill.transform((e) => addSkills(e));',
 		'import { readFileSync } from "node:fs";\nexport function readJsonFile(path: string): string {\n\treturn readFileSync(path, "utf8");\n}',
 		'import { readFileSync } from "node:fs";\nconst port: FilesPort = {\n\tread(path: string): string {\n\t\treturn readFileSync(path, "utf8");\n\t},\n};',
-		'import { readFileSync } from "node:fs";\nasync function run() { items.map(() => readFileSync("p", "utf8")); }',
 	],
 	invalid: [
 		{
@@ -224,6 +223,18 @@ tester.run("prefer-bun-file-io", plugin.rules["prefer-bun-file-io"], {
 			errors: 1,
 			output:
 				'import { readFileSync } from "node:fs";\nexport async function load(path: string): Promise<string> {\n\treturn await Bun.file(path).text();\n}',
+		},
+		{
+			code: 'import { readFileSync } from "node:fs";\nfunction load(): string {\n\treturn readFileSync("p", "utf8");\n}\nconsole.log(load);',
+			errors: 1,
+			output:
+				'import { readFileSync } from "node:fs";\nasync function load(): Promise<string> {\n\treturn await Bun.file("p").text();\n}\nconsole.log(load);',
+		},
+		{
+			code: 'import { readFileSync } from "node:fs";\nfunction load(): string {\n\treturn readFileSync("p", "utf8");\n}\nregister(load);',
+			errors: 1,
+			output:
+				'import { readFileSync } from "node:fs";\nasync function load(): Promise<string> {\n\treturn await Bun.file("p").text();\n}\nregister(load);',
 		},
 	],
 });
