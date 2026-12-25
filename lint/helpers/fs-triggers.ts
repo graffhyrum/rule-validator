@@ -185,12 +185,14 @@ function readMessage(symbol: string, call: FsCallShape): string {
 }
 
 function isIncompatibleRead(call: FsCallShape): boolean {
+	if (!canInspectOptions(call, 1)) return true;
 	const encoding = encodingOf(call);
 	if (encoding !== undefined && encoding !== "utf8" && encoding !== "utf-8") return true;
 	return call.arguments.some((arg) => hasObjectProperty(arg, "flag"));
 }
 
 function isIncompatibleWrite(call: FsCallShape): boolean {
+	if (!canInspectOptions(call, 2)) return true;
 	for (const arg of call.arguments) {
 		if (hasObjectProperty(arg, "mode")) return true;
 		const flag = objectPropertyString(arg, "flag", false);
@@ -201,21 +203,47 @@ function isIncompatibleWrite(call: FsCallShape): boolean {
 	return false;
 }
 
+function canInspectOptions(call: FsCallShape, optionIndex: number): boolean {
+	if (call.arguments.some((arg) => isNode<AstNode>(arg, "SpreadElement"))) return false;
+	const option = unwrapAs(call.arguments[optionIndex]);
+	if (!option || isCallback(option) || isStringLiteral(option)) return true;
+	return isInspectableOptionsObject(option);
+}
+
+function isCallback(node: AstNode): boolean {
+	return node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression";
+}
+
+function isInspectableOptionsObject(node: AstNode): boolean {
+	if (!isNode<ObjectExpressionNode>(node, "ObjectExpression")) return false;
+	for (const prop of node.properties as readonly AstNode[]) {
+		if (!isNode<PropertyNode>(prop, "Property")) return false;
+		if ("computed" in prop && prop.computed === true) return false;
+		const key = exportedName(prop.key);
+		if (key === undefined) return false;
+		if ((key === "flag" || key === "encoding") && !isStringLiteral(unwrapAs(prop.value))) {
+			return false;
+		}
+	}
+	return true;
+}
+
 function isIncompatibleCopy(call: FsCallShape): boolean {
 	return call.arguments.length > 2;
 }
 
 function encodingOf(call: FsCallShape): string | undefined {
-	const second = call.arguments[1];
+	const second = unwrapAs(call.arguments[1]);
 	if (!second) return undefined;
 	if (isStringLiteral(second)) return second.value.toLowerCase();
 	return objectPropertyString(second, "encoding");
 }
 
 function objectProperties(object: AstNode | undefined): readonly PropertyNode[] {
-	if (!isNode<ObjectExpressionNode>(object, "ObjectExpression")) return [];
+	const value = unwrapAs(object);
+	if (!isNode<ObjectExpressionNode>(value, "ObjectExpression")) return [];
 	const properties: PropertyNode[] = [];
-	for (const prop of object.properties as readonly AstNode[]) {
+	for (const prop of value.properties as readonly AstNode[]) {
 		if (isNode<PropertyNode>(prop, "Property")) properties.push(prop);
 	}
 	return properties;

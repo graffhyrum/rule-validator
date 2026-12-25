@@ -133,6 +133,7 @@ const guardCases = [
 			"readFileSync(\"path\", { ...options });",
 			"readFileSync(\"path\", options);",
 			"readFileSync(\"path\", cond ? \"utf8\" : encoding);",
+			"readFile(...args);",
 		],
 	},
 	{
@@ -150,6 +151,7 @@ const guardCases = [
 			"writeFile(\"path\", \"data\", { ...options });",
 			"writeFile(\"path\", \"data\", cond ? { flag: \"w\" } : options);",
 			"writeFile(\"path\", \"data\", { flag: \"wx\" } as const);",
+			"writeFile(\"path\", \"data\", cb);",
 		],
 	},
 	{

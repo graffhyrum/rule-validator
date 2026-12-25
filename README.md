@@ -115,19 +115,19 @@ a caller contract: a callback argument other than an array method such as
 `map` or `forEach`, a function invoked from such a callback, an exported
 function, or a method on a typed port or `implements` class.
 
-| Symbol          | Bun replacement                                                                         | Static guard (skip when)                               |
-| --------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `readFile`      | `Bun.file(path).text()` for UTF-8, else `Bun.file(path).bytes()`                        | encoding other than `utf8`/`utf-8`, or a `flag` option |
-| `readFileSync`  | `Bun.file(path).text()` for UTF-8, else `Bun.file(path).bytes()`                        | encoding other than `utf8`/`utf-8`, or a `flag` option |
-| `writeFile`     | `Bun.write(path, data, { createPath: false })`                                          | `flag` other than `w`, `mode`, or non-UTF-8 `encoding` |
-| `writeFileSync` | `Bun.write(path, data, { createPath: false })`                                          | `flag` other than `w`, `mode`, or non-UTF-8 `encoding` |
-| `existsSync`    | `Bun.file(path).stat()` with `ENOENT -> false` (`Bun.file(path).exists()` is file-only) | none                                                   |
-| `unlink`        | `Bun.file(path).delete()`                                                               | none                                                   |
-| `unlinkSync`    | `Bun.file(path).delete()`                                                               | none                                                   |
-| `copyFile`      | `Bun.write(dest, Bun.file(src))`                                                        | more than 2 arguments (copy flags)                     |
-| `copyFileSync`  | `Bun.write(dest, Bun.file(src))`                                                        | more than 2 arguments (copy flags)                     |
-| `stat`          | `Bun.file(path).stat()`                                                                 | none                                                   |
-| `statSync`      | `Bun.file(path).stat()`                                                                 | none                                                   |
+| Symbol          | Bun replacement                                                                         | Static guard (skip when)                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `readFile`      | `Bun.file(path).text()` for UTF-8, else `Bun.file(path).bytes()`                        | encoding other than `utf8`/`utf-8`, a `flag` option, or an options argument that is not a proven literal |
+| `readFileSync`  | `Bun.file(path).text()` for UTF-8, else `Bun.file(path).bytes()`                        | encoding other than `utf8`/`utf-8`, a `flag` option, or an options argument that is not a proven literal |
+| `writeFile`     | `Bun.write(path, data, { createPath: false })`                                          | `flag` other than `w`, `mode`, non-UTF-8 `encoding`, or an options argument that is not a proven literal |
+| `writeFileSync` | `Bun.write(path, data, { createPath: false })`                                          | `flag` other than `w`, `mode`, non-UTF-8 `encoding`, or an options argument that is not a proven literal |
+| `existsSync`    | `Bun.file(path).stat()` with `ENOENT -> false` (`Bun.file(path).exists()` is file-only) | none                                                                                                     |
+| `unlink`        | `Bun.file(path).delete()`                                                               | none                                                                                                     |
+| `unlinkSync`    | `Bun.file(path).delete()`                                                               | none                                                                                                     |
+| `copyFile`      | `Bun.write(dest, Bun.file(src))`                                                        | more than 2 arguments (copy flags)                                                                       |
+| `copyFileSync`  | `Bun.write(dest, Bun.file(src))`                                                        | more than 2 arguments (copy flags)                                                                       |
+| `stat`          | `Bun.file(path).stat()`                                                                 | none                                                                                                     |
+| `statSync`      | `Bun.file(path).stat()`                                                                 | none                                                                                                     |
 
 `{ createPath: false }` keeps Node's `ENOENT` when the parent directory is
 missing; `Bun.write` creates parent directories by default. `Bun.write`'s

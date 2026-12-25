@@ -52,15 +52,7 @@
     "output": null
   },
   {
-    "code": "import { writeFile } from \"node:fs\";\nasync function run() { await writeFile(\"p\", \"d\", cb); }",
-    "output": null
-  },
-  {
     "code": "import { readFile } from \"node:fs/promises\";\nasync function run() { await readFile(\"p\", { encoding: \"utf8\", signal }); }",
-    "output": null
-  },
-  {
-    "code": "import { readFile } from \"node:fs/promises\";\nasync function run() { await readFile(...args); }",
     "output": null
   },
   {
