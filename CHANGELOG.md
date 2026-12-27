@@ -1,5 +1,13 @@
 # @graffhyrum/rule-validator
 
+## 2.4.1
+
+### Patch Changes
+
+- 45d04e0: Skip `prefer-bun-file-io` in Node and Deno files, in tsconfig projects without Bun types, and in sync callbacks, exported sync APIs, and typed sync ports. Array callbacks and identifier arguments still report.
+- f448e5a: Skip `prefer-bun-file-io` when `readFile` or `writeFile` options are not a proven literal.
+- 7a8d686: Stop `type-predicate-name` from naming anonymous callback predicates after an enclosing variable.
+
 ## 2.4.0
 
 ### Minor Changes
